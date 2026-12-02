@@ -1,0 +1,262 @@
+{
+  "lesson": 11,
+  "title": "MCP (Model Context Protocol)",
+  "audio": "Lesson eleven is MCP, the Model Context Protocol. In lesson seven you wrote tools inside your own app. That works for one app. But if five AI apps need the same order lookup tool, you write five integrations. MCP is an open standard that connects AI apps to tools and data. You write the tool once, as an MCP server. Any app that speaks MCP can use it, for example Claude Desktop, Claude Code, an IDE, or your own app. Think of it as USB C for AI apps: one plug shape for many devices. Here are the ideas that matter most. First, there are three roles. The host is the AI app the user works in, and it owns the model. The host creates one client per server. The server offers the capabilities. Second, a server offers three things. Tools are functions, and the model decides when to call them. Resources are read only data with a URI, and the app or the user picks them. Prompts are templates, and the user picks them, often as a slash command. Third, there are two transports. With standard input and output, called stdio, the host starts the server as a child process on the user's machine. With Streamable HTTP, the server is a remote web service that many users share, so it needs OAuth. Fourth, the model never talks to the server directly. The host is always in the middle. That is where the host asks the user for approval. Fifth, in a stdio server, never write logs to standard output. Standard output carries the protocol messages, and one stray log line breaks the connection. Write logs to standard error instead. Sixth, when a tool fails in an expected way, return a result with is error set to true. Do not throw. The model then sees the error and can recover. Seventh, security. Give the server least privilege, for example a read only database user. Install servers only from sources you trust, read their tool descriptions, and pin the version, because a malicious server can hide instructions in a tool description. Tool annotations such as read only hint are only hints. Enforce limits in code. Last, MCP is not always the answer. For one app with a few tools, plain tool calling has fewer moving parts. Move to MCP when a second host needs the same tools. Here is the frontend picture. An MCP server is like a browser extension. The browser defines one extension API, and any extension that follows it works. The MCP Inspector is DevTools for MCP. In interviews, expect two questions. Explain MCP to a non technical stakeholder. And for one chatbot with three tools, would you use MCP or plain tool calling?",
+  "bites": [
+    {
+      "t": "Why MCP exists",
+      "body": "Without a standard, 5 AI apps need 5 integrations for the same tool. With **MCP**, you write the tool once as an MCP server. Any MCP host can use it: Claude Desktop, Claude Code, IDEs, your own app.",
+      "analogy": "Like a browser extension: the browser defines one extension API, and any extension that follows it works."
+    },
+    {
+      "t": "Host, client, server",
+      "body": "The **host** is the AI app the user works in; it owns the model and the chat. The host creates one **client** per server. The **server** is your program that offers tools, resources and prompts.",
+      "analogy": "Host = the browser, server = the extension, client = the connection the browser keeps to that one extension."
+    },
+    {
+      "t": "Tools, resources, prompts",
+      "body": "**Tools**: functions the model decides to call (`get_order`). **Resources**: read-only data with a URI that the app or user picks (`policy://refunds`). **Prompts**: templates the user picks, often as a slash command.",
+      "analogy": "Tools = API routes, resources = files in `public/`, prompts = components with props."
+    },
+    {
+      "t": "Two transports",
+      "body": "Messages are JSON-RPC. **stdio**: the host starts the server as a child process on the user's machine and talks through stdin and stdout. **Streamable HTTP**: a remote web service that many users share. It needs OAuth.",
+      "analogy": "stdio is a child process in `npm run dev`; Streamable HTTP is a REST API that can stream, like Server-Sent Events."
+    },
+    {
+      "t": "The life of one tool call",
+      "body": "The host starts the server. Client and server run `initialize`. The client asks for `tools/list` and the host gives the tools to the model. The model picks `get_order`. The host sends `tools/call`. The result goes back to the model. The host is always in the middle.",
+      "analogy": "Like a fetch interceptor: every request passes through it, so it can ask the user first."
+    },
+    {
+      "t": "Register a tool",
+      "body": "Use `McpServer` from `@modelcontextprotocol/sdk`. `inputSchema` is an object of Zod fields. The handler returns `{ content: [{ type: \"text\", text }] }`. Say the input format in the description, because the model chooses tools by name and description.",
+      "analogy": "The same Zod schema you use to validate a form or an API route body.",
+      "code": "server.registerTool(\n  \"get_order\",\n  {\n    description: \"Get an order (ID: O-1234).\",\n    inputSchema: { order_id: z.string() },\n  },\n  async ({ order_id }) => lookup(order_id),\n);",
+      "lang": "ts"
+    },
+    {
+      "t": "Return isError, do not throw",
+      "body": "For an expected failure, such as an unknown order, return a normal result with `isError: true`. A thrown exception becomes a protocol error, and the model gets less useful information to recover.",
+      "analogy": "Like returning a 404 JSON body instead of crashing the API route.",
+      "code": "if (!order) {\n  return {\n    content: [{ type: \"text\",\n      text: `Order ${order_id} not found.` }],\n    isError: true,\n  };\n}",
+      "lang": "ts"
+    },
+    {
+      "t": "Never log to stdout (stdio)",
+      "body": "In a stdio server, stdout carries the protocol messages. One `console.log` line corrupts the stream and the host disconnects. Use `console.error`, or `pino` with `pino.destination(2)`.",
+      "analogy": "Like printing debug text into the middle of a JSON API response: the client can no longer parse it."
+    },
+    {
+      "t": "Connect to Claude",
+      "body": "Claude Desktop reads `claude_desktop_config.json`. Claude Code uses `claude mcp add` or a project `.mcp.json`. Use **absolute paths**: the host starts the server from its own folder. Test first with the MCP Inspector.",
+      "analogy": "The MCP Inspector is DevTools for MCP: you see every request and response.",
+      "code": "claude mcp add ticketpilot -- \\\n  npx tsx /Users/you/tp-mcp/server.ts\nclaude mcp list",
+      "lang": "bash"
+    },
+    {
+      "t": "Least privilege, small tools",
+      "body": "Give the server a read-only DB role with only the tables it needs. Write small tools (`get_order`, `search_tickets`), not one `run_sql(query)`. Annotations such as `readOnlyHint` are **hints** to the host; they enforce nothing."
+    },
+    {
+      "t": "Tool poisoning and rug pulls",
+      "body": "A malicious server can hide instructions in a tool description, and the model can follow them. A trusted server can change its descriptions in an update. Install from sources you trust, read the tool list, and pin the version. Never commit config files that hold keys.",
+      "analogy": "Like a malicious npm package with a `postinstall` script: it runs with your permissions."
+    },
+    {
+      "t": "MCP or plain tool calling?",
+      "body": "One app with a few tools: plain tool calling, fewer moving parts, full control of the loop and approvals. Several hosts need the same tools, or another team owns the data: MCP. Start plain and move to MCP when a second host needs the tools.",
+      "analogy": "Like a shared npm package: publish it only when a second project needs the code."
+    }
+  ],
+  "drills": [
+    {
+      "type": "mcq",
+      "q": "The server returns `isError: true` for unknown orders. O-9999 does not exist. What prints?",
+      "code": "const missing = await client.callTool({\n  name: \"get_order\",\n  arguments: { order_id: \"O-9999\" },\n});\nconsole.log(missing.isError);",
+      "lang": "ts",
+      "options": [
+        "true",
+        "false",
+        "undefined",
+        "Nothing: callTool throws"
+      ],
+      "answer": 0,
+      "why": "The handler returns a normal result with `isError: true`, so the call resolves and prints true. It does not throw, because the server returns the error instead of throwing it."
+    },
+    {
+      "type": "bug",
+      "q": "Tap the line with the bug (stdio server).",
+      "code": "const server = new McpServer({\n  name: \"ticketpilot\", version: \"1.0.0\",\n});\nconst transport = new StdioServerTransport();\nawait server.connect(transport);\nconsole.log(\"server running on stdio\");",
+      "lang": "ts",
+      "answer": 6,
+      "why": "stdout carries the JSON-RPC messages, so this log line breaks the connection. Use `console.error`."
+    },
+    {
+      "type": "tf",
+      "q": "`readOnlyHint: true` stops a tool handler from writing to the database.",
+      "answer": false,
+      "why": "Annotations are hints for the host. Enforce read-only access in code and with a read-only database role."
+    },
+    {
+      "type": "order",
+      "q": "Put the life of one MCP tool call in order.",
+      "items": [
+        "The host starts the server and a client",
+        "Client and server run initialize",
+        "The client asks for tools/list",
+        "The model decides to call get_order",
+        "The host sends tools/call to the server",
+        "The model gets the result and answers"
+      ],
+      "why": "The handshake comes first, then the tool list. The model can only pick a tool it has seen, and the host sends the call for it."
+    },
+    {
+      "type": "mcq",
+      "q": "Which primitive fits the KiranaKart refund policy text, read-only, at `policy://refunds`?",
+      "options": [
+        "Tool",
+        "Prompt",
+        "Resource",
+        "Transport"
+      ],
+      "answer": 2,
+      "why": "Read-only data with a URI that the app or user picks is a resource. A tool is a function the model decides to call."
+    },
+    {
+      "type": "blank",
+      "q": "Fill the blank.",
+      "code": "const server = new McpServer({\n  name: \"ticketpilot\", version: \"1.0.0\",\n});\nconst transport = new ____();\nawait server.connect(transport);",
+      "lang": "ts",
+      "options": [
+        "StdioClientTransport",
+        "StdioServerTransport",
+        "McpServer"
+      ],
+      "answer": 1,
+      "why": "The server side uses `StdioServerTransport`. `StdioClientTransport` is for the test client that starts the server."
+    },
+    {
+      "type": "bug",
+      "q": "Tap the line with the bug in this Claude Desktop config.",
+      "code": "{\n  \"mcpServers\": {\n    \"ticketpilot\": {\n      \"command\": \"npx\",\n      \"args\": [\"tsx\", \"server.ts\"]\n    }\n  }\n}",
+      "lang": "json",
+      "answer": 5,
+      "why": "The path is relative. The host starts the server from its own folder, so `server.ts` is not found. Use an absolute path."
+    },
+    {
+      "type": "mcq",
+      "q": "What does this print?",
+      "code": "const TICKETS = [\n  { id: \"T-1001\", text: \"Broken eggs\" },\n  { id: \"T-1002\", text: \"Order is late\" },\n  { id: \"T-1003\", text: \"Eggs missing\" },\n];\nconst q = \"eggs\";\nconst hits = TICKETS.filter((t) =>\n  t.text.toLowerCase().includes(q),\n).slice(0, 5);\nconsole.log(hits.map((t) => t.id));",
+      "lang": "ts",
+      "options": [
+        "[ 'T-1001' ]",
+        "[ 'T-1001', 'T-1003' ]",
+        "[ 'T-1003' ]",
+        "[]"
+      ],
+      "answer": 1,
+      "why": "`toLowerCase()` turns \"Eggs\" into \"eggs\", so T-1003 matches too. Without it, only T-1001 would match."
+    },
+    {
+      "type": "tf",
+      "q": "A malicious MCP server can hide instructions in a tool description, and the model can follow them.",
+      "answer": true,
+      "why": "This is tool poisoning. The model reads descriptions as text. Install from trusted sources, read the tool list, and pin versions."
+    },
+    {
+      "type": "mcq",
+      "q": "A company-wide order lookup server runs in the cloud and 200 support staff share it. Which setup?",
+      "options": [
+        "stdio, started as a child process",
+        "stdio, with the path in .mcp.json",
+        "Streamable HTTP with OAuth",
+        "Streamable HTTP, no auth on an internal URL"
+      ],
+      "answer": 2,
+      "why": "A remote, shared server uses Streamable HTTP. Without auth, anyone who finds the URL can call your tools, so check an OAuth token on every request."
+    },
+    {
+      "type": "bug",
+      "q": "Tap the line with the bug.",
+      "code": "server.registerTool(\n  \"get_order\",\n  { inputSchema: { id: z.string() } },\n  async ({ id }) => {\n    const r = await pool.query(\n      `SELECT * FROM orders WHERE id='${id}'`,\n    );\n    return { content: [{ type: \"text\",\n      text: JSON.stringify(r.rows) }] };\n  },\n);",
+      "lang": "ts",
+      "answer": 6,
+      "why": "The ID is pasted into the SQL string, which allows SQL injection. Use `WHERE id = $1` with `[id]`."
+    },
+    {
+      "type": "order",
+      "q": "Put the steps to ship a local MCP server in order.",
+      "items": [
+        "Install @modelcontextprotocol/sdk and zod",
+        "Write server.ts with registerTool",
+        "Test it with a test client or Inspector",
+        "Add it with an absolute path to the host",
+        "Restart the host and check the tool list",
+        "Ask a question that needs the tool"
+      ],
+      "why": "Test without Claude first, so a broken server is easy to find. Then connect it to the host and try it."
+    },
+    {
+      "type": "blank",
+      "q": "Fill the blank so the host knows this tool only reads data.",
+      "code": "server.registerTool(\"get_order\", {\n  description: \"Get one order by ID.\",\n  inputSchema: { order_id: z.string() },\n  annotations: { ____: true },\n}, handler);",
+      "lang": "ts",
+      "options": [
+        "destructiveHint",
+        "strict",
+        "readOnlyHint"
+      ],
+      "answer": 2,
+      "why": "`readOnlyHint` tells the host the tool does not change data. It is only a hint: the read-only DB role does the real enforcing."
+    },
+    {
+      "type": "mcq",
+      "q": "A customer has one internal chatbot and wants to add three tools. What do you start with?",
+      "options": [
+        "One MCP server for all three tools",
+        "Three MCP servers, one per tool",
+        "Ask staff to use Claude Desktop",
+        "Plain tool calling in the backend"
+      ],
+      "answer": 3,
+      "why": "One app with three tools does not need an extra process, protocol and config. Move to MCP when a second host needs the same tools."
+    },
+    {
+      "type": "tf",
+      "q": "In MCP, the model sends requests to the server directly, without the host.",
+      "answer": false,
+      "why": "The host is always in the middle. It sends `tools/call` through the client, and it can ask the user for approval first."
+    }
+  ],
+  "speak": [
+    {
+      "prompt": "Explain MCP to a non-technical stakeholder at a customer.",
+      "points": [
+        "A standard plug between AI apps and company systems",
+        "Like USB-C: one plug, many devices",
+        "Build one server, many AI apps use it",
+        "The server decides what the AI can see and do"
+      ]
+    },
+    {
+      "prompt": "Explain to an interviewer: hosts, clients, servers, and tools, resources, prompts.",
+      "points": [
+        "Host is the AI app, owns the model",
+        "One client per server",
+        "Tools: the model decides to call",
+        "Resources: read-only data with a URI",
+        "Prompts: templates the user picks"
+      ]
+    },
+    {
+      "prompt": "Explain to a customer's security team: what risks do MCP servers add, and how do you reduce them?",
+      "points": [
+        "Least privilege: read-only DB role",
+        "Tool poisoning: trusted sources, read tools, pin versions",
+        "Treat tool results as data, approval for risky actions",
+        "OAuth on remote servers, checked on every request"
+      ]
+    }
+  ]
+}

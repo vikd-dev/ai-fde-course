@@ -1,0 +1,273 @@
+{
+ "lesson": 1,
+ "title": "How Backends Work",
+ "audio": "Lesson one is about how backends work. A backend is a program that runs on a server. It waits for HTTP requests. For each request, it does some work and sends back one response. The backend does the work that the browser must not do. It keeps secrets, such as the Anthropic API key and the database password. It reads and writes the database. It checks who the user is and what they may do. It also receives webhooks from other companies. Here are the seven ideas that matter most. One. The browser is not trusted. Any user can copy a request from DevTools, change the JSON, and send it again with curl. Your React form validation helps the user. It does not protect the server. Validate every input again on the server with Zod. Two. Every request goes through the same pipeline. Global middleware runs first, in the order you register it: request ID and log, then CORS, then the JSON body parser. The router then matches the method and the path to one handler. The handler validates the input, runs SQL, and builds the response. If any step throws, the error middleware sends one JSON error shape. The error middleware has four parameters, and you register it last. Three. Status codes carry the result. Two oh one means created. Two oh four means success with no body. Four hundred means invalid input. Four oh one means not logged in. Four oh three means logged in, but not allowed. Four oh four means not found. Four twenty nine means rate limited. A four hundred code means the client must change something. A five hundred code means the server has a problem. Never send two hundred with success false. Four. Secrets stay on the server. In Next.js, any variable with the next public prefix goes into the browser bundle. If you put an API key there, anyone can read it. If a key leaks, revoke it first, then create a new one. Five. CORS is a browser rule. Curl ignores it, so it does not protect your API. Use an allowlist of origins. Six. Use cursor pagination for large lists. The client sends back the last ID it saw. The query asks for rows with a smaller ID. Ask for one extra row to know if a next page exists. Seven. Handle webhooks safely. Verify the signature over the raw body with a timing safe compare. Reject old timestamps. Store the event ID with a unique constraint, so a duplicate does nothing. Answer two hundred fast, then do the slow work. A frontend analogy: middleware is like Next.js middleware or an axios interceptor. The error middleware is like a React error boundary. One place catches the errors from all children and shows a safe fallback. Interviewers often ask you to walk through a POST request to an Express server, and to explain how you receive webhooks safely.",
+ "bites": [
+  {
+   "t": "A backend answers HTTP requests",
+   "body": "A backend is a program on a server. It waits for an HTTP request, does some work, and sends back **one** response. It keeps secrets, reads the database, checks the user, and enforces business rules.",
+   "analogy": "An Express handler does the same job as `export async function GET(req)` in a Next.js `route.ts` file."
+  },
+  {
+   "t": "Never trust the browser",
+   "body": "Any user can copy a request from DevTools, change the JSON, and send it with `curl`. Frontend validation helps the user. It gives no security. Validate every input again on the server with Zod.",
+   "analogy": "It is the same Zod schema you use with `react-hook-form`. On the server it is the real gate.",
+   "code": "const CreateNote = z.object({\n  title: z.string().trim().min(1).max(200),\n  body: z.string().max(10_000).default(\"\"),\n}).strict(); // reject unknown fields\nconst input = CreateNote.parse(req.body);",
+   "lang": "ts"
+  },
+  {
+   "t": "The request pipeline",
+   "body": "Every request takes one path: global middleware, the router, one handler, the response. A middleware is `(req, res, next)`. It can change `req`, end the request, or call `next()`. If a step throws, Express 5 sends the error to the error middleware.",
+   "analogy": "Middleware is like Next.js `middleware.ts` or an axios interceptor. It runs before your handler on every request."
+  },
+  {
+   "t": "Middleware order matters",
+   "body": "Express runs middleware in the order of your `app.use()` calls. The request ID goes first, so every log line has it. The webhook route with `express.raw()` goes before `express.json()`. The error middleware goes last.",
+   "analogy": "It is like the order of context providers in `layout.tsx`. The outer one runs first.",
+   "code": "app.use(requestId);\napp.use(cors({ origin: allowList }));\napp.post(\"/webhooks/payments\",\n  express.raw({ type: \"application/json\" }),\n  handleWebhook);\napp.use(express.json({ limit: \"100kb\" }));\napp.use(\"/api/v1/notes\", notes);\napp.use(errorHandler); // 4 params, last",
+   "lang": "ts"
+  },
+  {
+   "t": "Status codes you must know",
+   "body": "**201** created (add a `Location` header). **204** success, no body. **400** invalid input. **401** not logged in. **403** logged in, not allowed. **404** not found. **409** conflict. **429** rate limit. 4xx: the client must change something. 5xx: the server has a problem.",
+   "analogy": "These are the `res.status` and `res.ok` values you check after `fetch`. Now you choose them."
+  },
+  {
+   "t": "REST URLs and one error shape",
+   "body": "URLs name resources with plural nouns: `/api/v1/notes`. The HTTP method is the verb. Send every error in one shape: `code` for programs, `message` for humans, `requestId` for support. Never send `200` with `success: false`.",
+   "analogy": "The frontend can `switch` on `error.code`, like a reducer switches on an action type.",
+   "code": "{\n  \"error\": {\n    \"code\": \"validation_failed\",\n    \"message\": \"Invalid fields\",\n    \"requestId\": \"5e1baa94-2d27-451e\"\n  }\n}",
+   "lang": "json"
+  },
+  {
+   "t": "Error middleware catches all",
+   "body": "Error middleware has **4** parameters: `(err, req, res, next)`. With 3, Express treats it as normal middleware. Log the full error with the request ID. Send the client a generic message, never a stack trace.",
+   "analogy": "It is a React error boundary: one place catches errors from all children and shows a safe fallback.",
+   "code": "app.use((err: unknown, _req: Request,\n  res: Response, _next: NextFunction) => {\n  console.error(err);\n  res.status(500).json({ error: {\n    code: \"internal_error\",\n    message: \"Something went wrong\" } });\n});",
+   "lang": "ts"
+  },
+  {
+   "t": "Secrets stay on the server",
+   "body": "Read secrets from `process.env` on the server only. Validate env variables with Zod at startup, so a missing one stops the app at once. Commit `.env.example`, never `.env`. If a key leaks, revoke it first, then create a new one.",
+   "analogy": "In Next.js, any `NEXT_PUBLIC_` variable goes into the bundle that every visitor downloads."
+  },
+  {
+   "t": "CORS is a browser rule",
+   "body": "The browser blocks a page on one origin from reading responses from another origin, unless the server sends permission headers. `curl` ignores CORS, so CORS does not protect your API. Use an allowlist of origins. Browsers reject `*` with credentials.",
+   "analogy": "This is the red \"blocked by CORS policy\" error in the DevTools console. Only server headers can fix it."
+  },
+  {
+   "t": "Cursor pagination",
+   "body": "Offset pagination is slow on deep pages, and rows shift when new data arrives. Cursor pagination sends back the last ID the client saw. Ask for `limit + 1` rows. If the extra row comes back, a next page exists.",
+   "analogy": "It is `useInfiniteQuery` in TanStack Query: the server gives `nextCursor`, and the client asks for the next page.",
+   "code": "SELECT id, title, created_at\nFROM notes\nWHERE ($1::int IS NULL OR id < $1)\nORDER BY id DESC\nLIMIT $2; -- $2 = limit + 1",
+   "lang": "sql"
+  },
+  {
+   "t": "Parameterized queries",
+   "body": "Never build SQL with template strings. Input such as `1; DROP TABLE notes` would run as SQL. Put `$1`, `$2` in the SQL and pass the values in an array. Use one `pg.Pool` for the whole app.",
+   "code": "// WRONG: `... WHERE id = ${id}`\n// RIGHT: the value travels separately\nconst { rows } = await pool.query(\n  \"SELECT * FROM notes WHERE id = $1\",\n  [id],\n);",
+   "lang": "ts"
+  },
+  {
+   "t": "Webhooks: verify, dedupe, answer",
+   "body": "Verify the HMAC over the **raw** body with `crypto.timingSafeEqual`, and reject timestamps older than 5 minutes. Store the event ID under a unique key, so a duplicate does nothing. Answer 200 fast, then do the slow work.",
+   "analogy": "It is `window.addEventListener(\"message\")`, but over HTTP: another company's server calls your URL.",
+   "code": "INSERT INTO webhook_events\n  (event_id, type, payload)\nVALUES ($1, $2, $3)\nON CONFLICT (event_id) DO NOTHING\nRETURNING event_id; -- 0 rows = duplicate",
+   "lang": "sql"
+  }
+ ],
+ "drills": [
+  {
+   "type": "mcq",
+   "q": "A `POST /api/v1/notes` created a new note. Which status code do you send?",
+   "options": [
+    "200 OK",
+    "201 Created",
+    "204 No Content",
+    "202 Accepted"
+   ],
+   "answer": 1,
+   "why": "201 says a resource was created. Add a `Location` header with its URL. 204 is for success with no body, such as `DELETE`."
+  },
+  {
+   "type": "bug",
+   "q": "Tap the line with the bug.",
+   "lang": "ts",
+   "code": "notes.get(\"/:id\", async (req, res) => {\n  const { id } = IdParams.parse(req.params);\n  const { rows } = await pool.query(\n    \"SELECT * FROM notes WHERE id = $1\",\n    [id],\n  );\n  if (!rows[0]) {\n    res.status(200).json({ success: false });\n    return;\n  }\n  res.json({ data: rows[0] });\n});",
+   "answer": 8,
+   "why": "A missing note must return 404 with the standard error shape. With 200, `fetch` sets `res.ok` to true and monitoring does not count the error."
+  },
+  {
+   "type": "tf",
+   "q": "The React form already validates the input with Zod, so the Express route can trust `req.body`.",
+   "answer": false,
+   "why": "An attacker can skip the form and send any JSON with `curl`. Frontend validation helps the user. Only the server check protects the data."
+  },
+  {
+   "type": "mcq",
+   "q": "What does this code print?",
+   "lang": "ts",
+   "code": "const limit = 2;\n// SQL asked for limit + 1 rows\nconst rows = [{ id: 9 }, { id: 8 },\n  { id: 7 }];\nconst hasMore = rows.length > limit;\nconst page = rows.slice(0, limit);\nconst nextCursor = hasMore\n  ? page[page.length - 1].id\n  : null;\nconsole.log(page.length, nextCursor);",
+   "options": [
+    "3 7",
+    "2 7",
+    "2 null",
+    "2 8"
+   ],
+   "answer": 3,
+   "why": "The extra row (7) only proves that a next page exists. The page keeps 2 rows, and the cursor is the last ID on the page: 8."
+  },
+  {
+   "type": "order",
+   "q": "Put the global middleware in registration order.",
+   "items": [
+    "Request ID and access log",
+    "CORS",
+    "Webhook route with express.raw()",
+    "express.json() body parser",
+    "Routers with your handlers",
+    "Error middleware with 4 parameters"
+   ],
+   "why": "The ID comes first so every log line has it. CORS must answer preflight. The webhook needs raw bytes before JSON parsing. The error middleware must be last to catch everything above it."
+  },
+  {
+   "type": "blank",
+   "q": "Fill the blank so the query is safe from SQL injection.",
+   "lang": "ts",
+   "code": "const { rows } = await pool.query(\n  \"SELECT * FROM notes WHERE id = ____\",\n  [id],\n);",
+   "options": [
+    "${id}",
+    "$1",
+    "?",
+    ":id"
+   ],
+   "answer": 1,
+   "why": "`pg` uses numbered placeholders `$1`, `$2`. `${id}` puts the value into the SQL text, which allows injection. `?` is the MySQL style."
+  },
+  {
+   "type": "bug",
+   "q": "Tap the line with the bug.",
+   "lang": "ts",
+   "code": "const expected = crypto\n  .createHmac(\"sha256\", env.WEBHOOK_SECRET)\n  .update(`${timestamp}.`)\n  .update(rawBody)\n  .digest(\"hex\");\nif (expected !== signature) {\n  throw new HttpError(401,\n    \"invalid_signature\", \"Bad signature\");\n}",
+   "answer": 6,
+   "why": "`!==` stops at the first different character, so an attacker can measure the time and guess the signature. Convert both to Buffers, check the length, then use `crypto.timingSafeEqual`."
+  },
+  {
+   "type": "mcq",
+   "q": "Your server called the LLM API, and the LLM API did not answer in time. Which status do you send?",
+   "options": [
+    "504 Gateway Timeout",
+    "500 Internal Server Error",
+    "429 Too Many Requests",
+    "400 Bad Request"
+   ],
+   "answer": 0,
+   "why": "504 means an upstream service did not answer in time. 500 is for a bug or an unexpected failure in your own server."
+  },
+  {
+   "type": "order",
+   "q": "Put the webhook handling steps in order.",
+   "items": [
+    "Read the raw body bytes",
+    "Reject a timestamp older than 5 minutes",
+    "Compare the HMAC with timingSafeEqual",
+    "INSERT the event ID, ON CONFLICT DO NOTHING",
+    "Answer 200 fast",
+    "Process the event after the response"
+   ],
+   "why": "Check the request before you trust it, store it to detect duplicates, answer fast so the sender does not retry, then do the slow work."
+  },
+  {
+   "type": "tf",
+   "q": "`GET`, `PUT`, and `DELETE` are idempotent. `POST` is not.",
+   "answer": true,
+   "why": "Sending an idempotent request once or many times has the same effect. Two identical `POST` requests can create two resources."
+  },
+  {
+   "type": "mcq",
+   "q": "What goes wrong with this setup?",
+   "lang": "ts",
+   "code": "app.use(requestId);\napp.use(cors({ origin: allowList }));\napp.use(express.json({ limit: \"100kb\" }));\napp.post(\"/webhooks/payments\",\n  express.raw({ type: \"application/json\" }),\n  handlePaymentWebhook);\napp.use(\"/api/v1/notes\", notes);\napp.use(errorHandler);",
+   "options": [
+    "Nothing. Order does not matter in Express.",
+    "CORS blocks the webhook sender.",
+    "Valid webhooks fail the signature check.",
+    "Express throws an error at startup."
+   ],
+   "answer": 2,
+   "why": "`express.json()` reads the body before the webhook route, so the handler does not get the raw bytes. The HMAC needs the exact bytes. Register the webhook route before `express.json()`."
+  },
+  {
+   "type": "bug",
+   "q": "This is the `.env` of a Next.js app. Tap the line that leaks a secret.",
+   "lang": "bash",
+   "code": "DATABASE_URL=postgres://pg:pg@db:5432/app\nWEBHOOK_SECRET=dev-only-secret-0123456789ab\nNEXT_PUBLIC_ANTHROPIC_API_KEY=sk-ant-xxxx\nALLOWED_ORIGINS=http://localhost:3001\nNEXT_PUBLIC_APP_NAME=DocuAsk",
+   "answer": 3,
+   "why": "Next.js copies every `NEXT_PUBLIC_` variable into the browser bundle. Anyone can find the key in DevTools. Keep it as a server-only variable and call Anthropic from the backend."
+  },
+  {
+   "type": "blank",
+   "q": "Fill the blank for a created note.",
+   "lang": "ts",
+   "code": "const note = toNote(rows[0]!);\nres\n  .status(____)\n  .location(`/api/v1/notes/${note.id}`)\n  .json({ data: note });",
+   "options": [
+    "200",
+    "204",
+    "201"
+   ],
+   "answer": 2,
+   "why": "A `POST` that creates a resource returns 201 with a `Location` header. 204 sends no body, but here the frontend gets the new note."
+  },
+  {
+   "type": "mcq",
+   "q": "Which statement about CORS is true?",
+   "options": [
+    "CORS blocks attackers who use curl.",
+    "CORS is a browser rule. curl and servers ignore it.",
+    "The frontend can fix a CORS error with a fetch option.",
+    "Use origin \"*\" when you send cookies."
+   ],
+   "answer": 1,
+   "why": "CORS only controls what a browser page can read. Auth protects the API. Only server headers fix CORS, and browsers reject `*` with credentials."
+  },
+  {
+   "type": "tf",
+   "q": "Return 5xx from a webhook route when the signature is bad, so the sender retries it.",
+   "answer": false,
+   "why": "A bad signature will never be accepted, so return a 4xx code. Return 5xx only when you want the sender to retry."
+  }
+ ],
+ "speak": [
+  {
+   "prompt": "Explain out loud, as if to an interviewer: what happens when a browser sends POST /api/v1/notes to an Express server?",
+   "points": [
+    "Global middleware runs in order: request ID, CORS, express.json()",
+    "Router matches method and path to one handler",
+    "Zod validates the body; failure gives 400 in one error shape",
+    "Parameterized INSERT, then 201 with a Location header",
+    "Unexpected errors go to the 4-parameter error middleware: generic 500 with request ID"
+   ]
+  },
+  {
+   "prompt": "Explain out loud, as if to an interviewer: how do you receive webhooks safely?",
+   "points": [
+    "Verify the HMAC over the raw body with timingSafeEqual",
+    "Reject timestamps older than about 5 minutes",
+    "Store the event ID with a unique key; skip duplicates",
+    "Answer 2xx fast; do slow work after, in a queue",
+    "5xx only when you want a retry; 4xx for bad requests"
+   ]
+  },
+  {
+   "prompt": "Explain out loud, as if to a customer: you put your OpenAI key in NEXT_PUBLIC_OPENAI_KEY and it works. What is the problem?",
+   "points": [
+    "NEXT_PUBLIC_ values go into the browser bundle",
+    "Anyone can read the key in DevTools",
+    "Revoke the key first, then create a new one",
+    "Move the call to a server route; the browser sends only the input",
+    "Add a spending limit and a rate limit"
+   ]
+  }
+ ]
+}

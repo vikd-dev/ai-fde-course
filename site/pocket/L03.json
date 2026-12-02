@@ -1,0 +1,279 @@
+{
+ "lesson": 3,
+ "title": "Databases and SQL",
+ "audio": "Lesson three is about databases and SQL. Postgres stores data in tables. Each column has a name and a type. Each row is one record, such as one customer or one support ticket. SQL is the language you use to ask questions and change data. You tell Postgres what you want, not how to find it. As an AI forward deployed engineer, you use SQL every week. You clean customer exports, you write the queries behind agent tools, and you store embeddings and eval results. Here are the ideas that matter most. One. Types and constraints protect the data. Use numeric for money and timestamp with time zone for moments. Not null, unique, check, and foreign keys stop bad rows on every write, even when your app code has a bug. Two. Store each fact in one place. Put repeated things in their own table, and point to them with a foreign key. Three. Joins combine tables. An inner join keeps only rows that match on both sides. A left join keeps every row from the left table and fills null where there is no match. To find rows with no match, use not exists. Do not put a condition on the right table in the where clause of a left join. Put it in the on clause. Four. Where filters rows before grouping. Group by makes one row per group. Having filters groups. Postgres runs the clauses in this order: from and join, where, group by, having, window functions, select, order by, and limit. This is why you cannot use a select alias, an aggregate, or a window function in the where clause. Five. Window functions keep every row and add a column. Row number gives one, two, three. Rank gives one, one, three for a tie. Dense rank gives one, one, two. For the latest ticket per customer, number the rows in a CTE, then keep row number one. Six. Null means unknown. Equals null matches nothing, so write is null. Not in with a null in the list returns no rows, so use not exists. Coalesce gives the first value that is not null. Seven. An index makes reads fast and writes slower. A composite index helps only when the query filters on its first column. Measure with explain analyze. From Node, use parameters such as dollar one, never string templates, and run a transaction on one client from the pool. A frontend analogy: where is array filter, group by with sum is array reduce, and an index is a map instead of array find. Interviewers often ask for the difference between inner and left joins, where and having, and how to get the latest row per group.",
+ "bites": [
+  {
+   "t": "Types and constraints",
+   "body": "Each column has one type, and Postgres checks it on every write. Use `numeric(10,2)` for money and `timestamptz` for moments in time. `NOT NULL`, `UNIQUE`, and `CHECK` stop bad rows even when your app code has a bug.",
+   "analogy": "Column types and constraints act like a Zod schema that runs on every write, and nobody can skip it.",
+   "code": "CREATE TABLE order_items (\n  order_id int NOT NULL\n    REFERENCES orders(id),\n  quantity int NOT NULL\n    CHECK (quantity > 0),\n  unit_price_inr numeric(10,2) NOT NULL\n);",
+   "lang": "sql"
+  },
+  {
+   "t": "Primary and foreign keys",
+   "body": "A primary key identifies one row: unique and never `NULL`. A foreign key points to the primary key of another table, and Postgres rejects rows that point to nothing. `ON DELETE CASCADE` deletes the child rows with the parent.",
+   "analogy": "A primary key is the `key` prop in a React list: one unique, stable ID per item."
+  },
+  {
+   "t": "Store each fact once",
+   "body": "Normalization means one fact in one place. Put no lists inside a cell: repeated things get their own table, such as `order_items`. The customer's city goes in `customers`, not in every order. Copy a value only on purpose, such as the price the customer paid.",
+   "analogy": "Same idea as normalized Redux state: store a user once in `entities.byId` and refer to it by ID."
+  },
+  {
+   "t": "RETURNING and upsert",
+   "body": "`RETURNING` sends back the changed rows, so you skip a second `SELECT`. An upsert inserts a row, or updates it when the unique key already exists. `EXCLUDED` is the row you tried to insert.",
+   "analogy": "Like a `POST` API that returns the created object, so the frontend needs no second request.",
+   "code": "INSERT INTO products\n  (sku, name, category, price_inr)\nVALUES ('KK-OIL-1L', 'Sunflower Oil 1 L',\n  'Staples', 159.00)\nON CONFLICT (sku) DO UPDATE\n  SET price_inr = EXCLUDED.price_inr\nRETURNING id, sku, price_inr;",
+   "lang": "sql"
+  },
+  {
+   "t": "Transactions: all or nothing",
+   "body": "`BEGIN` ... `COMMIT` saves all statements or none. `ROLLBACK` throws them all away. In `pg`, a transaction needs **one** client from `pool.connect()`, released in `finally`. `SELECT ... FOR UPDATE` locks the rows you read before you write.",
+   "analogy": "Like `setState(prev => next)`: the UI never shows a half-applied change.",
+   "code": "const client = await pool.connect();\ntry {\n  await client.query(\"BEGIN\");\n  // ... all queries on client ...\n  await client.query(\"COMMIT\");\n} catch (e) {\n  await client.query(\"ROLLBACK\"); throw e;\n} finally { client.release(); }",
+   "lang": "ts"
+  },
+  {
+   "t": "INNER vs LEFT JOIN",
+   "body": "`INNER JOIN` keeps only rows that match on both sides. `LEFT JOIN` keeps every left row and fills `NULL` where the right side has no match. To find rows with **no** match (anti-join), use `NOT EXISTS`.",
+   "analogy": "A join is like looking up related objects by ID in normalized Redux state.",
+   "code": "-- customers who never ordered\nSELECT c.id, c.full_name\nFROM customers c\nWHERE NOT EXISTS (\n  SELECT 1 FROM orders o\n  WHERE o.customer_id = c.id\n);",
+   "lang": "sql"
+  },
+  {
+   "t": "WHERE, GROUP BY, HAVING",
+   "body": "`WHERE` filters rows before grouping. `GROUP BY` makes one row per group. `HAVING` filters groups, so it can use `COUNT` or `SUM`. Execution order: FROM, WHERE, GROUP BY, HAVING, window functions, SELECT, ORDER BY, LIMIT.",
+   "analogy": "`GROUP BY` with `SUM` is `array.reduce()` into an object keyed by one field."
+  },
+  {
+   "t": "CTEs and join fan-out",
+   "body": "A CTE (`WITH name AS (...)`) names one step, so you read the query top to bottom. Join a customer to 2 orders and 3 tickets and you get 6 rows, so counts and sums are wrong. Fix: aggregate each child table in a CTE first, then join.",
+   "analogy": "A CTE is a `const` for an intermediate result.",
+   "code": "WITH order_totals AS (\n  SELECT order_id,\n    SUM(quantity * unit_price_inr) AS total\n  FROM order_items\n  GROUP BY order_id\n)\nSELECT * FROM order_totals;",
+   "lang": "sql"
+  },
+  {
+   "t": "Window functions keep rows",
+   "body": "`GROUP BY` collapses rows. A window function keeps every row and adds a column. `ROW_NUMBER` gives 1, 2, 3. `RANK` gives 1, 1, 3. `DENSE_RANK` gives 1, 1, 2. Add a tie-breaker such as `id` to the window `ORDER BY`.",
+   "analogy": "Like a `map` where each item can see its neighbours, such as a running total in a table component.",
+   "code": "SELECT customer_id, id,\n  ROW_NUMBER() OVER (\n    PARTITION BY customer_id\n    ORDER BY created_at DESC, id DESC\n  ) AS rn\nFROM support_tickets;",
+   "lang": "sql"
+  },
+  {
+   "t": "NULL means unknown",
+   "body": "Any comparison with `NULL` gives `NULL`, so `= NULL` matches nothing. Use `IS NULL`. `NOT IN` with a `NULL` in the list returns no rows, so use `NOT EXISTS`. `NULLIF(a, b)` turns a fake value such as `''` into `NULL`.",
+   "analogy": "`COALESCE(a, b, c)` is `a ?? b ?? c` in TypeScript."
+  },
+  {
+   "t": "Clean messy data in SQL",
+   "body": "Look first: group by the column to see every variant. Find the bad rows. Test a clean expression next to the raw column, then save it in a new typed column and keep the raw one. Read `jsonb` fields with `->>`.",
+   "code": "SELECT LOWER(TRIM(channel)) AS channel,\n  COUNT(*)\nFROM support_tickets\nGROUP BY 1\nORDER BY 2 DESC;\n-- chat 10, email 8, phone 2",
+   "lang": "sql"
+  },
+  {
+   "t": "Indexes and EXPLAIN ANALYZE",
+   "body": "Without an index, Postgres reads every row (Seq Scan). A B-tree index makes reads fast and every write slower. An index on `(customer_id, status)` does not help `WHERE status = 'open'` alone: the leftmost prefix rule. Measure with `EXPLAIN ANALYZE`.",
+   "analogy": "A Seq Scan is `array.find()`. An index is a `Map` that you keep up to date. `EXPLAIN ANALYZE` is the DevTools Performance tab."
+  }
+ ],
+ "drills": [
+  {
+   "type": "mcq",
+   "q": "Which rows does this query return?",
+   "lang": "sql",
+   "code": "-- customers: 1 Priya, 2 Rahul, 3 Vikram\n-- orders (id, customer_id):\n--   (1, 1) (2, 1) (3, 2)\nSELECT c.name, COUNT(o.id) AS n\nFROM customers c\nLEFT JOIN orders o ON o.customer_id = c.id\nGROUP BY c.id, c.name\nORDER BY c.id;",
+   "options": [
+    "Priya 2, Rahul 1",
+    "Priya 2, Rahul 1, Vikram 0",
+    "Priya 2, Rahul 1, Vikram 1",
+    "Priya 3, Rahul 3, Vikram 3"
+   ],
+   "answer": 1,
+   "why": "`LEFT JOIN` keeps Vikram with `NULL` order columns. `COUNT(o.id)` skips `NULL`, so Vikram gets 0. An inner join would drop Vikram. `COUNT(*)` would give him 1."
+  },
+  {
+   "type": "order",
+   "q": "Put the clauses of this query in the order Postgres runs them.",
+   "items": [
+    "FROM orders o JOIN customers c ...",
+    "WHERE o.status <> 'cancelled'",
+    "GROUP BY c.city",
+    "HAVING COUNT(*) > 1",
+    "SELECT c.city, COUNT(*) AS n",
+    "ORDER BY n DESC"
+   ],
+   "why": "Rows are filtered before grouping, groups are filtered after. Aliases are made in SELECT, so ORDER BY can use `n` but WHERE cannot."
+  },
+  {
+   "type": "bug",
+   "q": "Tap the line with the bug.",
+   "lang": "sql",
+   "code": "SELECT id, subject\nFROM support_tickets\nWHERE status = 'open'\n  AND priority = NULL\nORDER BY created_at DESC;",
+   "answer": 4,
+   "why": "`priority = NULL` is `NULL` for every row, so the query returns no rows. Write `priority IS NULL`."
+  },
+  {
+   "type": "mcq",
+   "q": "Which rows does this query return?",
+   "lang": "sql",
+   "code": "-- orders.id: 1, 2, 3\n-- support_tickets.order_id: 1, 2, NULL\nSELECT o.id FROM orders o\nWHERE o.id NOT IN (\n  SELECT order_id FROM support_tickets\n);",
+   "options": [
+    "3",
+    "1, 2, 3",
+    "No rows",
+    "3 and NULL"
+   ],
+   "answer": 2,
+   "why": "For order 3 the check is `3 <> 1 AND 3 <> 2 AND 3 <> NULL`. The last part is `NULL`, so the row is never kept. Use `NOT EXISTS`, which returns 3."
+  },
+  {
+   "type": "bug",
+   "q": "The goal: all customers, with their count of delivered orders. Tap the line with the bug.",
+   "lang": "sql",
+   "code": "SELECT c.id, COUNT(o.id) AS delivered\nFROM customers c\nLEFT JOIN orders o ON o.customer_id = c.id\nWHERE o.status = 'delivered'\nGROUP BY c.id\nORDER BY c.id;",
+   "answer": 4,
+   "why": "A condition on the right table in `WHERE` removes customers with no delivered orders, so the `LEFT JOIN` acts like an inner join. Move it into `ON`: `... AND o.status = 'delivered'`."
+  },
+  {
+   "type": "mcq",
+   "q": "What are `r` and `d` for Tea?",
+   "lang": "sql",
+   "code": "-- sales: Atta 5, Rice 5, Tea 2 (units)\nSELECT name,\n  RANK() OVER (ORDER BY units DESC) AS r,\n  DENSE_RANK() OVER (ORDER BY units DESC)\n    AS d\nFROM sales;",
+   "options": [
+    "r 2, d 2",
+    "r 3, d 3",
+    "r 2, d 3",
+    "r 3, d 2"
+   ],
+   "answer": 3,
+   "why": "Atta and Rice tie at 1. `RANK` skips a number after a tie, so Tea gets 3. `DENSE_RANK` has no gap, so Tea gets 2."
+  },
+  {
+   "type": "tf",
+   "q": "`COUNT(priority)` counts every row, including rows where `priority` is `NULL`.",
+   "answer": false,
+   "why": "`COUNT(col)` counts only non-`NULL` values. `COUNT(*)` counts every row."
+  },
+  {
+   "type": "blank",
+   "q": "Fill the blank: customers with more than 2 tickets.",
+   "lang": "sql",
+   "code": "SELECT customer_id, COUNT(*) AS tickets\nFROM support_tickets\nGROUP BY customer_id\n____ COUNT(*) > 2;",
+   "options": [
+    "WHERE",
+    "HAVING",
+    "FILTER",
+    "ON"
+   ],
+   "answer": 1,
+   "why": "`HAVING` filters groups after `GROUP BY`, so it can use an aggregate. `WHERE COUNT(*) > 2` is an error, because `WHERE` runs before grouping."
+  },
+  {
+   "type": "bug",
+   "q": "The goal: the latest ticket per customer. Tap the line with the bug.",
+   "lang": "sql",
+   "code": "SELECT customer_id, id, subject\nFROM support_tickets\nWHERE ROW_NUMBER() OVER (\n  PARTITION BY customer_id\n  ORDER BY created_at DESC, id DESC\n) = 1;",
+   "answer": 3,
+   "why": "Window functions run after `WHERE`, so this is an error. Compute `ROW_NUMBER() ... AS rn` in a CTE, then filter `WHERE rn = 1` in the outer query."
+  },
+  {
+   "type": "mcq",
+   "q": "Customer 4 has 2 orders and 3 tickets. What does this return?",
+   "lang": "sql",
+   "code": "SELECT c.id,\n  COUNT(o.id) AS orders,\n  COUNT(t.id) AS tickets\nFROM customers c\nLEFT JOIN orders o ON o.customer_id = c.id\nLEFT JOIN support_tickets t\n  ON t.customer_id = c.id\nWHERE c.id = 4\nGROUP BY c.id;",
+   "options": [
+    "4 | 2 | 3",
+    "4 | 6 | 6",
+    "4 | 5 | 5",
+    "4 | 2 | 6"
+   ],
+   "answer": 1,
+   "why": "Join fan-out: each of the 2 orders pairs with each of the 3 tickets, so the group has 6 rows. Use `COUNT(DISTINCT ...)` or aggregate each child table in a CTE first."
+  },
+  {
+   "type": "mcq",
+   "q": "Customer 2 has two orders: 1299 first, then 1045. What does `running` show?",
+   "lang": "sql",
+   "code": "SELECT id, total,\n  SUM(total) OVER (\n    ORDER BY placed_at\n  ) AS running\nFROM order_totals\nWHERE customer_id = 2\nORDER BY placed_at;",
+   "options": [
+    "1299, 2344",
+    "2344, 2344",
+    "1299, 1045",
+    "2344, 1045"
+   ],
+   "answer": 0,
+   "why": "With an `ORDER BY` in the window, the frame runs from the first row to the current row. So you get a running total. Without `ORDER BY`, every row would show 2344."
+  },
+  {
+   "type": "tf",
+   "q": "An index on `(customer_id, status, created_at)` helps the query `WHERE status = 'open'` with no customer filter.",
+   "answer": false,
+   "why": "The leftmost prefix rule: the index is sorted by `customer_id` first. It helps filters that start with `customer_id`."
+  },
+  {
+   "type": "bug",
+   "q": "This function is an agent tool. Tap the line with the bug.",
+   "lang": "ts",
+   "code": "export async function getCustomer(\n  email: string,\n) {\n  const res = await pool.query(\n    `SELECT id, full_name FROM customers\n      WHERE email_clean = '${email}'`,\n  );\n  return res.rows[0] ?? null;\n}",
+   "answer": 6,
+   "why": "SQL injection: `x' OR '1'='1` returns every customer, and an LLM can send such a value. Write `WHERE email_clean = $1` and pass `[email]`."
+  },
+  {
+   "type": "blank",
+   "q": "Fill the blank so an empty-string phone shows 'no phone'.",
+   "lang": "sql",
+   "code": "SELECT full_name,\n  COALESCE(____(TRIM(phone), ''),\n    'no phone') AS phone\nFROM customers;",
+   "options": [
+    "LOWER",
+    "COALESCE",
+    "NULLIF"
+   ],
+   "answer": 2,
+   "why": "`NULLIF(x, '')` turns the empty string into `NULL`. Then `COALESCE` replaces `NULL` with 'no phone'. `COALESCE` alone does not touch `''`, because `''` is not `NULL`."
+  },
+  {
+   "type": "order",
+   "q": "Put the steps to clean a messy column in order.",
+   "items": [
+    "Look: GROUP BY the column to see every variant",
+    "Write a query that returns only bad rows",
+    "Test a clean expression next to the raw column",
+    "Save it in a new typed column; keep the raw one"
+   ],
+   "why": "You must see the variants before you can clean them. Test in a `SELECT` before you change data. Keep the raw column for debugging."
+  }
+ ],
+ "speak": [
+  {
+   "prompt": "Explain out loud, as if to an interviewer: INNER JOIN vs LEFT JOIN, and how do you find customers who never ordered?",
+   "points": [
+    "INNER keeps only matching rows on both sides",
+    "LEFT keeps every left row, NULL where no match",
+    "Anti-join with NOT EXISTS (or LEFT JOIN ... IS NULL)",
+    "Avoid NOT IN: one NULL empties the result",
+    "Right-table condition goes in ON, not WHERE"
+   ]
+  },
+  {
+   "prompt": "Explain out loud, as if to an interviewer: WHERE vs HAVING, and why can you not use a SELECT alias in WHERE?",
+   "points": [
+    "WHERE filters rows before grouping",
+    "HAVING filters groups and can use aggregates",
+    "Order: FROM, WHERE, GROUP BY, HAVING, window, SELECT, ORDER BY, LIMIT",
+    "Aliases are made in SELECT, after WHERE",
+    "Filter a window function in an outer query over a CTE"
+   ]
+  },
+  {
+   "prompt": "Explain out loud, as if to an interviewer: a dashboard query got slow at 20 million rows. How do you fix it?",
+   "points": [
+    "Run EXPLAIN ANALYZE with real parameters",
+    "Look for Seq Scan and big Rows Removed by Filter",
+    "Composite index: equality columns first, sort column last",
+    "Expression index for LOWER(email)-style filters",
+    "Every index slows writes; CREATE INDEX CONCURRENTLY on live tables"
+   ]
+  }
+ ]
+}

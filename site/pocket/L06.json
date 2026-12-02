@@ -1,0 +1,273 @@
+{
+ "lesson": 6,
+ "title": "Structured Output and Validation",
+ "audio": "This lesson is about structured output and validation. Your code needs data, not prose. You want an invoice number and a total, not a friendly sentence. If you only ask for JSON in the prompt, the model usually returns JSON. Usually is not enough for thirty thousand runs per month. Sometimes the model adds a sentence before the JSON. Sometimes the output hits max tokens and the JSON is cut. Sometimes a number comes back as a string. First idea. Structured output fixes the shape. You define a Zod schema, pass it to messages dot parse with the Zod output format helper, and the API makes the output follow that schema. You get a typed parsed output object. It is null when parsing failed, so always check for null, and always check the stop reason. Second idea. A correct shape does not mean correct data. The model can read eleven thousand eight hundred as one thousand one hundred eighty. So you write business rules in code. Line items add up to the subtotal. Subtotal plus tax equals the total. The date is a real date. The GSTIN has the right format. Third idea. When a check fails, retry with error feedback. Add the model's last answer as an assistant message, then a user message that lists the exact errors, and ask for a corrected output. Limit this to two retries, because each retry is a full call. Fourth idea. Sometimes the source itself is wrong. A vendor can add up an invoice incorrectly. The model must copy the numbers as written and explain the problem in a notes field. It must never invent numbers to make a check pass. After the last retry, the record gets the status needs review, and a human checks it. Fifth idea. Use enums for every field your code branches on, and add an unknown value. Use nullable fields for data that can be missing, so the model has an honest way to say not in the text. Sixth idea. Decide a status for every outcome: ok, not invoice, needs review, or failed. Never drop a record silently. Seventh idea. Store results in Postgres with typed columns, a JSONB column for the full object, and audit fields such as model, prompt version, attempts, and validation errors. Use numeric for money, never float. Use a unique source ID with on conflict do update, so a re-run does not create duplicates. And remember that the pg library turns a JavaScript array into a Postgres array, so call JSON stringify for a JSONB column. Here is the frontend analogy. A Zod schema with the output format helper is like react hook form with a Zod resolver. One schema gives you the type and the validation. In interviews, expect: why not just call JSON parse, and what do you do when the schema passes but the totals are wrong.",
+ "bites": [
+  {
+   "t": "Why JSON from prompts breaks",
+   "body": "The model writes JSON token by token, like any text. Asking for JSON in a prompt gives extra text, markdown fences, cut output at `max_tokens`, wrong types (`\"11,800\"`), missing fields, and invented values. At 30,000 runs a month, \"usually works\" is not enough.",
+   "analogy": "An untyped `fetch` response: it looks right until one day the shape changes and your UI crashes."
+  },
+  {
+   "t": "messages.parse with Zod",
+   "body": "Define the schema once in Zod. The SDK converts it to a JSON schema, the API makes the output follow it, and the SDK parses it into a typed `parsed_output`.",
+   "analogy": "Like `react-hook-form` with `zodResolver`: one schema gives you the type and the validation.",
+   "code": "const r = await client.messages.parse({\n  model: \"claude-opus-5-5\",\n  max_tokens: 16000,\n  messages,\n  output_config: {\n    format: zodOutputFormat(Sentiment),\n  },\n});",
+   "lang": "ts"
+  },
+  {
+   "t": "Check null and stop_reason",
+   "body": "`parsed_output` is `null` when parsing failed. A `max_tokens` stop can still cut the output. Check both on every call. Use `.describe()` on fields; the text goes into the schema and tells the model what the field means.",
+   "analogy": "`parsed_output === null` is like `safeParse` returning `success: false`.",
+   "code": "if (r.stop_reason !== \"end_turn\" ||\n    r.parsed_output === null) {\n  // failed attempt: retry or mark failed\n}",
+   "lang": "ts"
+  },
+  {
+   "t": "Strict tool: the other way",
+   "body": "A tool with `strict: true` also gives structured data: you read the tool input and run nothing. On `claude-opus-5-5`, `tool_choice` `any` or `tool` returns 400, so use `auto` plus a clear instruction, and check that the call exists. Use `messages.parse` when the whole answer is data."
+  },
+  {
+   "t": "Shape is not correctness",
+   "body": "Structured output guarantees the **shape**. It does not check **values**. Some Zod checks, like `.min()` or `.regex()`, may not be enforced by the API. Write business rules in code: line items sum to the subtotal, subtotal plus tax equals the total, the date is real, the GSTIN matches the format.",
+   "analogy": "Like form validation that checks two fields together, such as \"end date after start date\"."
+  },
+  {
+   "t": "Retry with error feedback",
+   "body": "When a check fails, push the model's answer as `assistant`, then a `user` message with the exact errors. Ask for a corrected output. Limit to **2 retries**; each retry is a full call. A retry with no error text repeats the same mistake.",
+   "analogy": "Like showing field errors in a form so the user can fix them and submit again.",
+   "code": "messages.push({ role: \"assistant\",\n  content: textOf(res) });\nmessages.push({ role: \"user\", content:\n  \"Your output failed these checks:\\n\" +\n  errors.map((e) => `- ${e}`).join(\"\\n\") +\n  \"\\nReturn a corrected output.\" });",
+   "lang": "ts"
+  },
+  {
+   "t": "Never invent numbers to pass",
+   "body": "Sometimes the email itself is wrong: the line items do not add up. Tell the model to copy the numbers as written and explain the problem in `notes`. After the last retry, store the record as `needs_review` with the errors. Never \"fix\" numbers in code by guessing.",
+   "analogy": "Like a form submission that goes to a moderation queue instead of straight to production."
+  },
+  {
+   "t": "Enums with an unknown value",
+   "body": "Use `z.enum` for every field your code branches on: status, category, currency, language. Add `\"unknown\"` or `\"other\"`; without it the model must pick a real value even when the text does not say.",
+   "analogy": "A `<select>` with fixed options instead of a free text input.",
+   "code": "payment_status: z.enum([\n  \"paid\", \"unpaid\", \"partially_paid\",\n  \"unknown\",\n]),",
+   "lang": "ts"
+  },
+  {
+   "t": "nullable over optional",
+   "body": "`.nullable()` keeps the key and allows `null`. `.optional()` lets the key go missing. In a strict schema every field is required, so `null` is the clean \"no value\". Without it, the model invents a GSTIN or a date.",
+   "analogy": "An optional form field with an explicit empty value, not a field that sometimes does not exist.",
+   "code": "vendor_gstin: z.string().nullable()\n  .describe(\"15-char GSTIN. null if absent.\"),",
+   "lang": "ts"
+  },
+  {
+   "t": "Extract from messy text",
+   "body": "Put the raw email in `<email>` tags and say it is data. Say how to normalize: \"Rs 11,800/-\" becomes `11800`; dates are YYYY-MM-DD, and Indian dates are day/month/year. Add `is_invoice` so a newsletter does not become a fake invoice, and a `notes` field for anything unclear."
+  },
+  {
+   "t": "A status for every outcome",
+   "body": "`ok`: all checks pass. `not_invoice`: store the decision. `needs_review`: checks still fail after retries. `failed`: parsing failed or every attempt stopped at `max_tokens` or `refusal`. Never drop a record silently.",
+   "analogy": "Like the states of a fetch in your UI: loading, success, empty, error. Each one has a planned screen."
+  },
+  {
+   "t": "Store it in Postgres safely",
+   "body": "Use typed columns for fields you query, `NUMERIC(14,2)` for money (never `FLOAT`), and a `JSONB` column for the full object plus audit fields. A `UNIQUE` source ID with `ON CONFLICT DO UPDATE` makes re-runs safe. `pg` turns a JS array into a Postgres array, so pass `JSON.stringify` for JSONB.",
+   "code": "await pool.query(\n  `INSERT INTO invoices (source_id, data)\n   VALUES ($1, $2)\n   ON CONFLICT (source_id) DO UPDATE\n   SET data = EXCLUDED.data`,\n  [sourceId, JSON.stringify(d)],\n);",
+   "lang": "ts"
+  }
+ ],
+ "drills": [
+  {
+   "type": "mcq",
+   "q": "The output reached `max_tokens` and the JSON was cut. What is `r.parsed_output`?",
+   "options": [
+    "A partial object with the fields that arrived",
+    "null",
+    "An empty object {}",
+    "The raw text string"
+   ],
+   "answer": 1,
+   "why": "`parsed_output` is `null` when parsing fails. Check it and `stop_reason` on every call, and treat `null` as a failed attempt."
+  },
+  {
+   "type": "bug",
+   "q": "Tap the line that makes this insert fail for the JSONB column.",
+   "code": "await pool.query(\n  `INSERT INTO invoices\n     (source_id, status, validation_errors)\n   VALUES ($1, $2, $3)`,\n  [sourceId, r.status, r.errors],\n);",
+   "lang": "ts",
+   "answer": 5,
+   "why": "`pg` sends a JS array as a Postgres array literal, not JSON. Pass `JSON.stringify(r.errors)` for a JSONB column."
+  },
+  {
+   "type": "tf",
+   "q": "If `parsed_output` is not `null`, the invoice total is correct.",
+   "answer": false,
+   "why": "Structured output guarantees the shape, not the values. The model can still read 11,800 as 1180. Run business-rule checks after every parse."
+  },
+  {
+   "type": "mcq",
+   "q": "What happens when this runs?",
+   "code": "const Pay = z.enum([\n  \"paid\", \"unpaid\", \"unknown\",\n]);\nconst v = Pay.parse(\"Paid\");\nconsole.log(v);",
+   "lang": "ts",
+   "options": [
+    "It prints \"Paid\"",
+    "It prints \"paid\"",
+    "It throws a ZodError",
+    "It prints \"unknown\""
+   ],
+   "answer": 2,
+   "why": "Enum values are exact and case-sensitive. Zod does not lowercase or map values, so \"Paid\" fails and `parse` throws."
+  },
+  {
+   "type": "order",
+   "q": "Put the extraction pipeline for one email in order.",
+   "items": [
+    "Wrap the email in <email> tags",
+    "Call messages.parse with zodOutputFormat",
+    "Check parsed_output for null and stop_reason",
+    "Run the business-rule checks",
+    "Upsert the row with status and audit fields"
+   ],
+   "why": "Shape first, then values, then storage. A record is stored with a status even when checks fail."
+  },
+  {
+   "type": "bug",
+   "q": "Tap the line with the bug in this table for money data.",
+   "code": "CREATE TABLE invoices (\n  id BIGSERIAL PRIMARY KEY,\n  source_id TEXT NOT NULL UNIQUE,\n  total FLOAT,\n  invoice_date DATE,\n  data JSONB\n);",
+   "lang": "sql",
+   "answer": 4,
+   "why": "A float loses precision: 0.1 + 0.2 becomes 0.30000000000000004. Use `NUMERIC(14, 2)` for money."
+  },
+  {
+   "type": "blank",
+   "q": "Fill the blank so a missing GSTIN is an honest `null`, and the key is always present.",
+   "code": "vendor_gstin: z.string()\n  .____\n  .describe(\"15-char GSTIN. null if absent.\"),",
+   "lang": "ts",
+   "options": [
+    "optional()",
+    "nullable()",
+    "default(\"\")"
+   ],
+   "answer": 1,
+   "why": "`.nullable()` keeps the key and allows `null`. `.optional()` lets the key go missing, and a default of empty string hides the fact that the value was absent."
+  },
+  {
+   "type": "mcq",
+   "q": "What does this print?",
+   "code": "const near = (a: number, b: number) =>\n  Math.abs(a - b) <= 1;\nconst a = [1000, 1500];\nconst sum = a.reduce((s, x) => s + x, 0);\nconst subtotal = 2000;\nconsole.log(near(sum, subtotal));",
+   "lang": "ts",
+   "options": [
+    "false",
+    "true",
+    "2500",
+    "NaN"
+   ],
+   "answer": 0,
+   "why": "The sum is 2500 and the subtotal is 2000. The gap is 500, more than the Rs 1 rounding allowance, so the check fails."
+  },
+  {
+   "type": "mcq",
+   "q": "The email's line items add up to 2,500, but the email says subtotal 2,000. What should the model do?",
+   "options": [
+    "Change the subtotal to 2,500",
+    "Change one line item so the sum is 2,000",
+    "Set subtotal to null",
+    "Copy the numbers as written and explain in notes"
+   ],
+   "answer": 3,
+   "why": "The source is wrong, and the model must not invent numbers. The record ends as `needs_review` and a human checks it."
+  },
+  {
+   "type": "bug",
+   "q": "Tap the line that returns HTTP 400 on this model.",
+   "code": "const res = await client.messages.create({\n  model: \"claude-opus-5-5\",\n  tool_choice: { type: \"any\" },\n  max_tokens: 16000,\n  tools,\n  messages,\n});",
+   "lang": "ts",
+   "answer": 3,
+   "why": "On `claude-opus-5-5`, `tool_choice` `any` or `tool` returns 400. Use `{ type: \"auto\" }` with a clear instruction and check that the call exists, or use `messages.parse`."
+  },
+  {
+   "type": "tf",
+   "q": "Prefer `.nullable()` over `.optional()` because in a strict schema every field is required.",
+   "answer": true,
+   "why": "With `.nullable()` the key is always there and `null` clearly means \"not in the text\". The matching database columns must allow `NULL` too."
+  },
+  {
+   "type": "order",
+   "q": "Put the retry-with-feedback steps in order.",
+   "items": [
+    "Business check returns a list of errors",
+    "Push the model's last answer as assistant",
+    "Push a user message with the exact errors",
+    "Call the model again (max 2 retries)",
+    "Still failing: store status needs_review"
+   ],
+   "why": "The model needs its own answer and the errors in history to correct itself. The retry limit stops the cost from growing."
+  },
+  {
+   "type": "mcq",
+   "q": "An email says \"Total: Rs 11,800/-\" and \"Date: 05/11/2026\". What should the extraction return?",
+   "options": [
+    "total 11800, date 2026-11-05",
+    "total 11800, date 2026-05-11",
+    "total \"11,800\", date 2026-11-05",
+    "total 1180, date 2026-11-05"
+   ],
+   "answer": 0,
+   "why": "Amounts are plain numbers without commas or symbols. Indian dates are day/month/year, so 05/11/2026 is 5 November."
+  },
+  {
+   "type": "blank",
+   "q": "Fill the blank in the status table.",
+   "code": "Parsed, but checks still fail after 2\nretries -> status ____",
+   "lang": "text",
+   "options": [
+    "ok",
+    "failed",
+    "needs_review",
+    "not_invoice"
+   ],
+   "answer": 2,
+   "why": "`needs_review` stores the data with its errors for a human. `failed` is for parsing failures with no usable output."
+  },
+  {
+   "type": "mcq",
+   "q": "The model must choose between three actions: look up an order, create a refund request, or save ticket fields. Which approach fits?",
+   "options": [
+    "messages.parse with one big Zod schema",
+    "Strict tools in a tool loop",
+    "Ask for JSON in the prompt and JSON.parse it",
+    "Force a tool with tool_choice any"
+   ],
+   "answer": 1,
+   "why": "Use strict tools when the model chooses between several actions. `messages.parse` fits when the whole answer is data, and forcing a tool returns 400 on Opus."
+  }
+ ],
+ "speak": [
+  {
+   "prompt": "Explain to an interviewer: why not ask the model for JSON and call JSON.parse?",
+   "points": [
+    "Extra text, markdown fences, or cut output at max_tokens",
+    "Small failure rate times high volume means many broken records",
+    "messages.parse with zodOutputFormat gives typed parsed_output",
+    "Still check null and stop_reason",
+    "Shape is fixed; values need business checks"
+   ]
+  },
+  {
+   "prompt": "Explain to a finance customer: the schema passes, but some totals are wrong. What do you do?",
+   "points": [
+    "Business rules in code: line sums, subtotal plus tax",
+    "Send exact errors back, max 2 retries",
+    "Bad source numbers: keep as written, explain in notes",
+    "needs_review status and a human queue",
+    "Add failing emails to the eval set"
+   ]
+  },
+  {
+   "prompt": "Explain out loud: how do you store LLM-extracted data in Postgres so it is safe and easy to audit?",
+   "points": [
+    "Typed columns, NUMERIC for money, never FLOAT",
+    "JSONB with the full object, via JSON.stringify",
+    "Status, errors, model, prompt version, attempts, tokens",
+    "UNIQUE source ID with ON CONFLICT DO UPDATE",
+    "Parameterized queries only"
+   ]
+  }
+ ]
+}

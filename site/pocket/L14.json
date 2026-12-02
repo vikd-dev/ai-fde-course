@@ -1,0 +1,269 @@
+{
+  "lesson": 14,
+  "title": "Production Reliability",
+  "audio": "This lesson is about production reliability. A demo works when everything works. Production must work when things fail. With an LLM app, things fail often. The Claude API returns rate limit or overload errors. A long answer takes a minute and the user closes the tab. A user clicks submit twice. One tenant sends ten thousand requests and uses all your budget. Reliability work has three parts. See what happens. Survive failures. Control load and cost. First idea. Write structured logs with pino. Each log line is one JSON object with fixed fields: request ID, user ID, tenant ID, route, model, input and output tokens, latency, cost, stop reason, and error type. Do not log API keys, cookies, or personal data. In fintech or health, do not log raw prompts and answers by default. Second idea. Retry only temporary errors, like four twenty nine, five hundred and up, and connection errors. Never retry a four hundred or a four oh one. The request is wrong, so a retry gives the same error. Use exponential backoff: wait half a second, then one second, then two, then four. Add jitter, a random part, so a thousand clients do not retry at the same second. Respect retry after. Do not stack retries in several layers. Two SDK retries times three of yours times five in the queue can turn one failing call into seventy two calls. Third idea. Set a timeout at every layer. The SDK default is ten minutes. For a chat endpoint, set your own value in milliseconds. Fourth idea. Use idempotency keys for actions with side effects, like a refund. The client sends the same key with each retry. The server stores the result and returns it again, so the refund runs only once. Fifth idea. Rate limit your own API per user and per tenant with a token bucket. An empty bucket returns four twenty nine with a retry after header. Put long jobs in a queue. The API returns two oh two with a job ID, and a worker does the work. Sixth idea. Plan fallbacks. Retry, then switch from Opus to Sonnet, then a cached answer, then a friendly message. A circuit breaker stops calls to a failing model for thirty seconds. Seventh idea. Watch p fifty and p ninety five latency, not the average. The average hides the slow requests. Set SLOs, like ninety nine point five percent availability over twenty eight days. For AI apps, quality is part of reliability, so add an eval score target. Here is the frontend analogy. A retry with backoff is React Query retry with a retry delay that doubles. A timeout is an abort controller on a fetch. An idempotency key is a disabled submit button after the first click, but enforced on the server. A fallback is an error boundary. Interviewers ask: how do you handle rate limits from the provider, what do you log, what is an idempotency key, and how do you control cost.",
+  "bites": [
+    {
+      "t": "One JSON object per log",
+      "body": "Use pino. Each log line is one JSON object with fixed field names. Log tools can then filter: all errors for tenant `ledgerleaf` with model `claude-opus-5-5` in the last hour.",
+      "analogy": "Like `console.log({ event, userId })` objects instead of strings, so you can filter them in DevTools.",
+      "code": "log.info({\n  event: \"llm_call\", model,\n  inputTokens, outputTokens,\n  latencyMs, costUsd, stopReason,\n}, \"llm call succeeded\");",
+      "lang": "ts"
+    },
+    {
+      "t": "What not to log",
+      "body": "Never log API keys, cookies, `Authorization` headers, or PII (emails, Aadhaar, PAN). In regulated domains, do not log raw prompts by default. Use pino `redact` as a safety net.",
+      "analogy": "Like keeping tokens out of `localStorage` dumps you paste into a bug report.",
+      "code": "redact: {\n  paths: [\"req.headers.authorization\",\n    \"*.password\", \"*.prompt\"],\n  censor: \"[REDACTED]\",\n},",
+      "lang": "ts"
+    },
+    {
+      "t": "Backoff with jitter",
+      "body": "Wait 0.5 s, 1 s, 2 s, 4 s. Add a random part (**jitter**) so clients do not retry together. Respect `retry-after`. Stop after 2 or 3 attempts.",
+      "analogy": "React Query `retry: 3` with a `retryDelay` that doubles each time.",
+      "code": "const cap = Math.min(maxDelay,\n  base * 2 ** attempt);\nconst delay = Math.random() * cap;",
+      "lang": "ts"
+    },
+    {
+      "t": "Retry only temporary errors",
+      "body": "Retry `408`, `409`, `429`, `5xx`, `529`, and connection errors. **Never** retry `400`, `401`, `403`, `422`: the request is wrong, so a retry gives the same error.",
+      "analogy": "Like retrying a failed `fetch` on a network error, but not on a form validation error.",
+      "code": "const s = err.status;\nreturn s === 408 || s === 409 ||\n  s === 429 || (s ?? 0) >= 500;",
+      "lang": "ts"
+    },
+    {
+      "t": "Do not stack retries",
+      "body": "The SDK retries 2 times by default. If your code retries 3 times and the queue 5 times, one failing call becomes (2+1) x (3+1) x (5+1) = **72** calls. Pick one layer per failure type."
+    },
+    {
+      "t": "Timeouts at every layer",
+      "body": "The SDK default timeout is 10 minutes. Set your own per route, in **milliseconds**. Also use `AbortSignal.timeout()` on `fetch` and `statement_timeout` in Postgres.",
+      "analogy": "An `AbortController` with `setTimeout(() => controller.abort(), 10000)` on a `fetch`.",
+      "code": "await anthropic.messages.create(body,\n  { timeout: 30_000, maxRetries: 2 });",
+      "lang": "ts"
+    },
+    {
+      "t": "Idempotency keys",
+      "body": "The client sends one `Idempotency-Key` (a UUID) per user action, with every retry. The server stores the key and the result. Same key again: return the stored result. Same key, different body: `422`.",
+      "analogy": "Disabling the submit button after the first click, but enforced on the server."
+    },
+    {
+      "t": "Token bucket rate limit",
+      "body": "Each user or tenant has a bucket, for example 20 tokens. Each request takes 1. Tokens refill at a fixed rate. Empty bucket: `429` with `Retry-After`. Limit per user **and** per tenant, not by IP.",
+      "analogy": "Like throttling a search input, but enforced on the server per user."
+    },
+    {
+      "t": "Queue long jobs",
+      "body": "Do not ingest a 300-page PDF inside an HTTP request. Write a job to a queue and return `202 Accepted` with a `jobId`. A worker does the work with retries. pg-boss uses the Postgres you already have.",
+      "analogy": "Like showing \"Uploading...\" and polling for status, not one request that waits 5 minutes."
+    },
+    {
+      "t": "Fallbacks and circuit breaker",
+      "body": "Order: retry, then a different model (Opus to Sonnet), then a cached answer, then a friendly message with a reference ID. A **circuit breaker** opens after 5 failures in a row and skips that model for 30 s. Log `fallbackUsed`.",
+      "analogy": "An error boundary that shows a fallback UI instead of a white screen."
+    },
+    {
+      "t": "Streaming failures",
+      "body": "After the first byte you cannot send a 500. Send an `event: error` and end the stream. If the client disconnects, call `stream.abort()`, or you pay for tokens nobody reads.",
+      "analogy": "Like handling an error in the middle of a `ReadableStream`, after some UI already rendered.",
+      "code": "res.on(\"close\", () => stream.abort());",
+      "lang": "ts"
+    },
+    {
+      "t": "p95, SLOs, and cost",
+      "body": "Track p50 and p95 latency, not the average. Example SLO: 99.5% availability over 28 days. Add a quality SLO: eval score 0.85 or higher. Control cost with `max_tokens`, caching, model routing, and per-tenant budgets.",
+      "analogy": "Core Web Vitals: you track LCP at the 75th percentile, not the average."
+    }
+  ],
+  "drills": [
+    {
+      "type": "mcq",
+      "q": "base = 500 ms, maxDelay = 3000 ms. What is the cap (before jitter) for attempt 3?",
+      "code": "const cap = Math.min(maxDelay,\n  base * 2 ** attempt);",
+      "lang": "ts",
+      "options": [
+        "1500 ms",
+        "4000 ms",
+        "3000 ms",
+        "2000 ms"
+      ],
+      "answer": 2,
+      "why": "500 x 2^3 = 4000, but `Math.min` caps it at maxDelay, 3000. The tempting answer 4000 ignores the cap."
+    },
+    {
+      "type": "tf",
+      "q": "You should retry a `401` from the Claude API with exponential backoff.",
+      "answer": false,
+      "why": "`401` means the request is wrong (bad key). A retry gives the same error. Retry only `408`, `409`, `429`, `5xx`, and connection errors."
+    },
+    {
+      "type": "bug",
+      "q": "Tap the line that breaks the logging rules.",
+      "code": "log.info({\n  requestId: ctx.requestId,\n  tenantId: ctx.tenantId,\n  userEmail: user.email,\n  model: \"claude-opus-5-5\",\n  latencyMs,\n  stopReason: res.stop_reason,\n}, \"llm call succeeded\");",
+      "lang": "ts",
+      "answer": 4,
+      "why": "An email is PII. Log an internal ID like `userId: \"u_1842\"`, not the email."
+    },
+    {
+      "type": "mcq",
+      "q": "The SDK retries 2 times, your wrapper retries 1 time, and the queue retries 2 times. How many calls can one failing request make?",
+      "options": [
+        "5",
+        "12",
+        "18",
+        "9"
+      ],
+      "answer": 2,
+      "why": "Multiply attempts, not retries: (2+1) x (1+1) x (2+1) = 18. Adding the retries (5) is the common mistake."
+    },
+    {
+      "type": "order",
+      "q": "Put the fallback chain in order.",
+      "items": [
+        "Retry with the SDK, once or twice",
+        "Switch from Opus to Sonnet",
+        "Return a recent cached answer",
+        "Show a friendly message with a reference ID"
+      ],
+      "why": "Each step gives a worse answer than the one before, so you try the best option first. Never show a stack trace."
+    },
+    {
+      "type": "blank",
+      "q": "Fill the blank. A user's bucket is empty.",
+      "code": "if (bucket.tokens < 1) {\n  res.setHeader(\"Retry-After\", sec);\n  res.status(____).json({\n    error: \"rate_limited\" });\n  return;\n}",
+      "lang": "ts",
+      "options": [
+        "429",
+        "503",
+        "400",
+        "402"
+      ],
+      "answer": 0,
+      "why": "`429 Too Many Requests` with `Retry-After` tells the client to slow down. `503` means the service is down. `402` is used in the lesson for an exhausted budget."
+    },
+    {
+      "type": "bug",
+      "q": "Tap the line with the bug.",
+      "code": "const res = await anthropic.messages.create(\n  {\n    model: \"claude-opus-5-5\",\n    max_tokens: 1500,\n    messages,\n  },\n  { timeout: 30, maxRetries: 2 },\n);",
+      "lang": "ts",
+      "answer": 7,
+      "why": "The SDK `timeout` is in milliseconds. `30` is 30 ms, so every call times out. Use `30_000`."
+    },
+    {
+      "type": "mcq",
+      "q": "Opus 5.5 costs $4 input and $20 output per 1M tokens. What does this return?",
+      "code": "costUsd(\"claude-opus-5-5\", 5000, 500);\n// (in * 4 + out * 20) / 1_000_000",
+      "lang": "ts",
+      "options": [
+        "0.03",
+        "0.12",
+        "0.02",
+        "0.3"
+      ],
+      "answer": 0,
+      "why": "5000 x 4 = 20,000 and 500 x 20 = 10,000. Total 30,000 / 1,000,000 = $0.03. The answer 0.02 forgets the output cost."
+    },
+    {
+      "type": "tf",
+      "q": "For enterprise tenants, rate limit by authenticated user and by tenant, not only by IP address.",
+      "answer": true,
+      "why": "All users of one company can share one office NAT IP and one limit. One API key from many IPs has no limit. Limit by authenticated user and by tenant."
+    },
+    {
+      "type": "order",
+      "q": "Put the idempotency flow in order.",
+      "items": [
+        "Client creates a UUID for the user action",
+        "Client sends it as Idempotency-Key",
+        "Server stores the key with the result",
+        "Retry with the same key arrives",
+        "Server returns the stored result"
+      ],
+      "why": "The key is created once per action and reused on every retry. The server runs the action only once."
+    },
+    {
+      "type": "mcq",
+      "q": "Average latency is 2 s. Users still complain about slow answers. Which metric shows the problem?",
+      "options": [
+        "Request rate",
+        "p95 latency",
+        "Average cost per request",
+        "p50 latency"
+      ],
+      "answer": 1,
+      "why": "p95 shows the slowest 5% of requests, where complaints come from. p50 is the typical user, and the average hides slow requests."
+    },
+    {
+      "type": "bug",
+      "q": "Tap the line that wastes money.",
+      "code": "const stream = anthropic.messages.stream({\n  model: \"claude-opus-5-5\",\n  max_tokens: 4000,\n  messages,\n});\nres.on(\"close\", () => {\n  log.info(\"client left\");\n});",
+      "lang": "ts",
+      "answer": 7,
+      "why": "When the client disconnects, the stream continues and you pay for tokens nobody reads. Call `stream.abort()` in the `close` handler."
+    },
+    {
+      "type": "blank",
+      "q": "Fill the blank. The API takes a 300-page PDF for ingestion.",
+      "code": "const jobId = await enqueueIngest(boss, job);\nres.status(____).json({ jobId });",
+      "lang": "ts",
+      "options": [
+        "200",
+        "201",
+        "202",
+        "204"
+      ],
+      "answer": 2,
+      "why": "`202 Accepted` says the work is queued, not done. The frontend then polls `GET /jobs/:id`."
+    },
+    {
+      "type": "mcq",
+      "q": "The circuit breaker has `failureThreshold = 5`. What happens after 5 provider failures in a row?",
+      "options": [
+        "The next call goes to the same model",
+        "Calls to that model fail at once for 30 s and go to the fallback",
+        "The app process restarts",
+        "The SDK retries 5 more times"
+      ],
+      "answer": 1,
+      "why": "The breaker is now open. It skips that model for the cooldown, then lets one trial call through (half-open)."
+    },
+    {
+      "type": "tf",
+      "q": "A `400` error from Claude must trip the circuit breaker, because the provider failed.",
+      "answer": false,
+      "why": "A `400` means your request is wrong. Another model gives the same error. Only provider failures (`408`, `409`, `429`, `5xx`, connection errors) trip the breaker."
+    }
+  ],
+  "speak": [
+    {
+      "prompt": "Explain to an interviewer how you handle rate limits and overload errors from the LLM provider.",
+      "points": [
+        "SDK retries 429 and 5xx, about two times",
+        "Exponential backoff, jitter, respect retry-after",
+        "Do not stack retry layers",
+        "Fall back from Opus to Sonnet, log fallbackUsed",
+        "Circuit breaker per model, 30 s cooldown"
+      ]
+    },
+    {
+      "prompt": "Explain what you log for an LLM request and what you avoid logging.",
+      "points": [
+        "One JSON line per call with pino",
+        "Request, user, tenant IDs, model, tokens, latency, cost",
+        "No keys, cookies, or PII",
+        "No raw prompts by default in regulated domains",
+        "Redacted content only in a tracing tool with consent"
+      ]
+    },
+    {
+      "prompt": "Explain to a customer why a refund tool needs an idempotency key.",
+      "points": [
+        "Networks fail after the work is done",
+        "Client, queue, or agent loop can retry",
+        "Server stores the key with the result",
+        "Same key returns the stored result",
+        "Refund runs only once"
+      ]
+    }
+  ]
+}

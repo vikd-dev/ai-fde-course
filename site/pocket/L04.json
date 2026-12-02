@@ -1,0 +1,267 @@
+{
+ "lesson": 4,
+ "title": "Calling LLM APIs",
+ "audio": "Lesson four is about calling LLM APIs. A large language model predicts the next piece of text. It picks a likely next token, adds it to the text, and repeats. It stops when it predicts an end marker or reaches the limit you set. For you as a developer, Claude is a REST API. You send a POST with a JSON body, and you get JSON back. We use the official TypeScript SDK. The same ideas apply to OpenAI and Gemini. Here are the ideas that matter most. One. You pay per token. In English, one token is about four characters. Hindi, Tamil, and other Indic scripts use more tokens for the same meaning. Do not guess. Measure with token counting. Output tokens cost five times more than input tokens on all three models. Two. The API is stateless. It does not remember the last call. Your backend stores the history and sends all of it on every call. So each turn costs more than the turn before. Trim or summarize old turns when the history passes a budget. Three. Max tokens is the output limit. It is required. Always check the stop reason. End turn means the answer is complete. Max tokens means the answer is cut, so do not parse it as complete. You do not pay for unused max tokens, so a low limit does not save money. Four. Stream long answers. The total time is the same, but the first words appear in about a second. Your Express server sends server sent events to the browser. When the user closes the tab, abort the stream, so you stop paying for output. Five. Pick the model by the task. Opus five point five costs four dollars per million input tokens and twenty dollars per million output tokens. It is the default for hard work. Sonnet costs half of that. Haiku costs ten cents in and fifty cents out, and fits classification and routing. Build with Opus first, then test cheaper models with an eval set. Prices change, so check the pricing page. Six. Prompt caching makes a stable prefix cheaper. Put the stable system prompt first and mark it with cache control. If cache read tokens stay at zero, something in the prefix changes, such as a timestamp. Seven. Handle errors. Four twenty nine means a rate limit. The SDK retries rate limits and server errors two times by default. A four hundred error means you must fix the code. Current models reject temperature and assistant prefill with a four hundred. A frontend analogy: the stateless API is like a React component that renders from its full props every time. The parent passes all the data again. Interviewers often ask how you build a multi turn chat on a stateless API, and how you estimate the monthly cost for thirty thousand support tickets.",
+ "bites": [
+  {
+   "t": "Next-token prediction",
+   "body": "An LLM predicts one token, adds it to the text, and repeats. It does not look up facts. It writes text that fits a pattern, so it can sound right and be wrong (a **hallucination**). Longer output takes longer, because it writes one token at a time.",
+   "analogy": "Phone keyboard autocomplete, but run thousands of times in a row."
+  },
+  {
+   "t": "Tokens cost money",
+   "body": "In English, 1 token is about 4 characters, or 0.75 words. Hindi, Tamil, and other Indic scripts use **more** tokens for the same meaning. Do not guess: measure with `client.messages.countTokens`. Log `usage.input_tokens` and `usage.output_tokens` for every call.",
+   "analogy": "Like bytes in a JS bundle: you pay for size, so you measure it."
+  },
+  {
+   "t": "Context window",
+   "body": "The context window is the maximum tokens in one request: system prompt, messages, tool definitions, and output. Opus, Sonnet, and Haiku 5.5 all have **1M** tokens. It is not free: 200,000 tokens of history on every turn means you pay for them on every turn.",
+   "analogy": "Like the size limit of a `localStorage` entry: when you pass it, the write fails."
+  },
+  {
+   "t": "Messages and roles",
+   "body": "You send a list of messages. Each has a `role` (`user` or `assistant`) and `content`. The list starts with `user`, and the roles alternate. The `system` field holds rules for the whole conversation and is not in `messages`.",
+   "analogy": "The `system` prompt is like a React Context provider: it applies to every message below it.",
+   "code": "const res = await client.messages.create({\n  model: \"claude-opus-5-5\",\n  max_tokens: 16000,\n  system: \"You are a KiranaKart agent.\",\n  messages: [{ role: \"user\", content: q }],\n});",
+   "lang": "ts"
+  },
+  {
+   "t": "The API is stateless",
+   "body": "The API keeps no session. To continue a chat, your backend sends all earlier `user` and `assistant` messages plus the new one. Each turn costs more than the last, because the history grows. Trim or summarize old turns.",
+   "analogy": "Like a React component that renders from its full `props` every time. Your backend is the parent that passes all data again.",
+   "code": "history.push({ role: \"user\", content: q });\nconst res = await client.messages.create({\n  model: \"claude-opus-5-5\",\n  max_tokens: 16000,\n  messages: history, // full history\n});\nhistory.push({ role: \"assistant\",\n  content: res.content });",
+   "lang": "ts"
+  },
+  {
+   "t": "Always check stop_reason",
+   "body": "`max_tokens` is the output limit, and it is required. `end_turn` means the answer is complete. `max_tokens` means the answer is cut: do not parse it as complete. Other values: `tool_use`, `stop_sequence`, `refusal`.",
+   "analogy": "Like `maxLength` on an `<input>`: the text stops at the limit, even mid-sentence.",
+   "code": "if (res.stop_reason === \"max_tokens\") {\n  // cut answer: cut JSON breaks the parser\n  throw new Error(\"Answer was cut\");\n}\nfor (const b of res.content)\n  if (b.type === \"text\") console.log(b.text);",
+   "lang": "ts"
+  },
+  {
+   "t": "Stream with SSE",
+   "body": "Streaming shows the first words in about a second, not after 20. Your server reads `content_block_delta` events and writes them as Server-Sent Events. When the browser closes, call `stream.abort()`, so you stop paying for output.",
+   "analogy": "A progress bar fed by a `ReadableStream`, instead of a spinner until the full JSON arrives.",
+   "code": "for await (const event of stream) {\n  if (event.type === \"content_block_delta\"\n    && event.delta.type === \"text_delta\") {\n    send(\"delta\", { text: event.delta.text });\n  }\n}",
+   "lang": "ts"
+  },
+  {
+   "t": "Choose the model",
+   "body": "Prices per 1M tokens, input / output: Opus 5.5 **$4 / $20** (default, hard work), Sonnet 5.5 **$2 / $10**, Haiku 5.5 **$0.10 / $0.50** (classification, routing, LLM-as-judge). Build with Opus first. Then test cheaper models on an eval set. Prices change: check the pricing page."
+  },
+  {
+   "t": "Cost math",
+   "body": "Cost = input tokens / 1M x input price + output tokens / 1M x output price. One Opus reply with 2,000 in and 400 out costs $0.008 + $0.008 = **$0.016**. Output costs 5 times more than input, so ask for short answers when short answers are enough."
+  },
+  {
+   "t": "Prompt caching",
+   "body": "Mark the end of a stable prefix with `cache_control: { type: \"ephemeral\" }`. Repeat calls read it from the cache, cheaper and faster. The prefix must match byte for byte, so put changing data (date, user name) last. Check `usage.cache_read_input_tokens`.",
+   "analogy": "Like `main.3f9a1c.js` with a content hash: one changed byte means a new download.",
+   "code": "system: [{\n  type: \"text\",\n  text: LONG_REFUND_POLICY, // stable\n  cache_control: { type: \"ephemeral\" },\n}],",
+   "lang": "ts"
+  },
+  {
+   "t": "Rate limits and retries",
+   "body": "Too many requests or tokens per minute returns **429** with a `retry-after` header. The SDK retries 408, 409, 429, and 5xx **2 times** by default. Set `maxRetries` and `timeout` (milliseconds). For batch jobs, limit concurrency, for example 5 calls at a time.",
+   "analogy": "Like debouncing a search box so you do not send one request per key press.",
+   "code": "const client = new Anthropic({\n  maxRetries: 3,\n  timeout: 60_000,\n});",
+   "lang": "ts"
+  },
+  {
+   "t": "Error classes",
+   "body": "`BadRequestError` (400): fix the code, do not retry. Current models reject `temperature`, `top_p`, and assistant prefill with 400. `AuthenticationError` (401): check `ANTHROPIC_API_KEY`. `RateLimitError` (429). All extend `Anthropic.APIError`, so catch the specific classes first.",
+   "analogy": "Like checking `res.status` after `fetch` before you use the body."
+  }
+ ],
+ "drills": [
+  {
+   "type": "mcq",
+   "q": "What does this code most likely print?",
+   "lang": "ts",
+   "code": "const res = await client.messages.create({\n  model: \"claude-opus-5-5\",\n  max_tokens: 20,\n  messages: [{\n    role: \"user\",\n    content: \"Explain HTTP caching.\",\n  }],\n});\nconsole.log(res.stop_reason);",
+   "options": [
+    "end_turn",
+    "max_tokens",
+    "stop_sequence",
+    "refusal"
+   ],
+   "answer": 1,
+   "why": "A detailed answer needs far more than 20 tokens, so the output reaches the limit and stops mid-sentence. Never treat this answer as complete."
+  },
+  {
+   "type": "bug",
+   "q": "Tap the line with the bug.",
+   "lang": "ts",
+   "code": "const res = await client.messages.create({\n  model: \"claude-opus-5-5\",\n  max_tokens: 16000,\n  temperature: 0.2,\n  system: SYSTEM_PROMPT,\n  messages,\n});",
+   "answer": 4,
+   "why": "Current models reject `temperature` with a 400 error. Remove it. Control effort with `output_config: { effort: ... }` and format with structured output."
+  },
+  {
+   "type": "mcq",
+   "q": "What does this code print?",
+   "lang": "ts",
+   "code": "// Opus 5.5: $4 in, $20 out per 1M tokens\nconst inTok = 2_000;\nconst outTok = 400;\nconst cost =\n  (inTok * 4 + outTok * 20) / 1_000_000;\nconsole.log(cost);",
+   "options": [
+    "0.008",
+    "0.16",
+    "0.016",
+    "0.0096"
+   ],
+   "answer": 2,
+   "why": "2,000 x 4 = 8,000 and 400 x 20 = 8,000. 16,000 / 1,000,000 = 0.016. 0.008 is only one half of the cost."
+  },
+  {
+   "type": "order",
+   "q": "Put the streaming chat steps in order.",
+   "items": [
+    "Browser POSTs the full history to Express",
+    "Express validates the body with Zod",
+    "Set Content-Type: text/event-stream",
+    "Call client.messages.stream()",
+    "Write each text_delta as an SSE event",
+    "Send a done event, then end the response"
+   ],
+   "why": "Validate before you spend money on the LLM. Headers must go out before the first event. The done event carries `stop_reason` and usage."
+  },
+  {
+   "type": "tf",
+   "q": "You pay for the unused part of `max_tokens`, so a low limit saves money.",
+   "answer": false,
+   "why": "You pay only for tokens the model writes. A low limit only cuts good answers. Control length with instructions such as \"under 120 words\"."
+  },
+  {
+   "type": "blank",
+   "q": "Fill the blank to forward only text chunks.",
+   "lang": "ts",
+   "code": "for await (const event of stream) {\n  if (event.type === \"content_block_delta\"\n    && event.delta.type === \"____\") {\n    send(\"delta\", { text: event.delta.text });\n  }\n}",
+   "options": [
+    "text",
+    "message_delta",
+    "content",
+    "text_delta"
+   ],
+   "answer": 3,
+   "why": "Text arrives in `content_block_delta` events whose `delta.type` is `text_delta`. `message_delta` is an event type, not a delta type for text."
+  },
+  {
+   "type": "bug",
+   "q": "The second question is \"Which city do I live in?\". Tap the line with the bug.",
+   "lang": "ts",
+   "code": "const history: Anthropic.MessageParam[] = [];\nasync function ask(q: string) {\n  history.push({ role: \"user\", content: q });\n  const res = await client.messages.create({\n    model: \"claude-opus-5-5\",\n    max_tokens: 16000,\n    messages: [{ role: \"user\", content: q }],\n  });\n  history.push({ role: \"assistant\",\n    content: res.content });\n  return res;\n}",
+   "answer": 7,
+   "why": "The API is stateless. This sends only the new question, so the model never sees the earlier turns. Send `messages: history`."
+  },
+  {
+   "type": "mcq",
+   "q": "KiranaKart needs to classify 30,000 tickets per month into 5 categories. Which model fits best?",
+   "options": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5",
+    "claude-sonnet-5-5"
+   ],
+   "answer": 0,
+   "why": "Classification is a simple, high-volume step. Haiku costs about $2.70 per month for this load. Opus would cost about 40 times more for the same step."
+  },
+  {
+   "type": "mcq",
+   "q": "`usage.cache_read_input_tokens` stays 0 on repeated calls. What is the usual cause?",
+   "options": [
+    "max_tokens is too low",
+    "The SDK retries too often",
+    "A timestamp in the system prompt changes the prefix",
+    "The model does not support streaming"
+   ],
+   "answer": 2,
+   "why": "The cached prefix must match byte for byte. Put stable content first, mark it with `cache_control`, and put changing data after it."
+  },
+  {
+   "type": "bug",
+   "q": "Tap the line with the bug.",
+   "lang": "ts",
+   "code": "try {\n  await client.messages.create(params);\n} catch (err) {\n  if (err instanceof Anthropic.APIError) {\n    showError(\"The assistant failed.\");\n  } else if (\n    err instanceof Anthropic.RateLimitError\n  ) {\n    showError(\"Busy. Try again in a minute.\");\n  }\n}",
+   "answer": 4,
+   "why": "`RateLimitError` extends `APIError`, so the first branch catches every API error and the rate-limit branch never runs. Check the specific classes first."
+  },
+  {
+   "type": "tf",
+   "q": "The SDK retries 429 and 5xx errors 2 times by default.",
+   "answer": true,
+   "why": "It retries 408, 409, 429, and 5xx twice, with a wait between tries. Change it with `maxRetries`."
+  },
+  {
+   "type": "blank",
+   "q": "Fill the blank to cache the stable policy prefix.",
+   "lang": "ts",
+   "code": "system: [{\n  type: \"text\",\n  text: LONG_REFUND_POLICY,\n  cache_control: { type: \"____\" },\n}],",
+   "options": [
+    "persistent",
+    "ephemeral",
+    "cache"
+   ],
+   "answer": 1,
+   "why": "Prompt caching uses `cache_control: { type: \"ephemeral\" }`. The cache lives for a short time, minutes, not forever."
+  },
+  {
+   "type": "order",
+   "q": "Put the steps to choose a model in order.",
+   "items": [
+    "Build with Opus to prove the task works",
+    "Build an eval set",
+    "Run Sonnet or Haiku on the eval set",
+    "Switch only if the eval score stays acceptable"
+   ],
+   "why": "Start with the strongest model to know the task is possible. Then measure, and change the model only on evidence."
+  },
+  {
+   "type": "mcq",
+   "q": "Your users write in Hindi. How do you estimate the token cost?",
+   "options": [
+    "Use 4 characters per token, like English",
+    "Count tokens on real Hindi samples with countTokens",
+    "Count words and multiply by 0.75",
+    "Use the same budget as English, because meaning is the same"
+   ],
+   "answer": 1,
+   "why": "Indic scripts use more tokens for the same meaning, so the English rule can be wrong by a large factor. Measure real samples."
+  },
+  {
+   "type": "tf",
+   "q": "Output tokens cost 5 times more than input tokens on Opus, Sonnet, and Haiku 5.5.",
+   "answer": true,
+   "why": "Opus $4 / $20, Sonnet $2 / $10, Haiku $0.10 / $0.50. Each output price is 5 times the input price."
+  }
+ ],
+ "speak": [
+  {
+   "prompt": "Explain out loud, as if to an interviewer: the Claude API is stateless. How do you build a multi-turn chat?",
+   "points": [
+    "Each call is independent; no server memory",
+    "Backend stores history per conversation (Postgres or Redis)",
+    "Send all earlier turns plus the new message",
+    "Count tokens; trim or summarize past a budget",
+    "Cache the stable system prompt"
+   ]
+  },
+  {
+   "prompt": "Explain out loud, as if to a customer: estimate the monthly LLM cost for 30,000 support tickets.",
+   "points": [
+    "Measure real token counts first, especially Hindi",
+    "Haiku classify: 800 in / 20 out, about $2.70 per month",
+    "Sonnet reply: 2,000 in / 400 out, $0.008 each, $240 per month",
+    "Total about $242.70, about Rs 20,630 at 85 per USD",
+    "Prices change; caching can cut input cost"
+   ]
+  },
+  {
+   "prompt": "Explain out loud, as if to an interviewer: answers sometimes stop mid-sentence. How do you debug it?",
+   "points": [
+    "Check stop_reason in the logs",
+    "max_tokens means the limit cut it: raise the limit",
+    "Control length with instructions, not a low limit",
+    "Check the client buffers partial SSE chunks",
+    "Check for early closes such as proxy timeouts"
+   ]
+  }
+ ]
+}

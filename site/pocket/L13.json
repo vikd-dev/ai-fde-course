@@ -1,0 +1,278 @@
+{
+  "lesson": 13,
+  "title": "Docker and Deployment",
+  "audio": "This lesson is about Docker and deployment. Your app runs on your laptop. A server needs the same Node version, the same packages, the same files, and the same start command. Docker puts all of these into one package called an image. A container is a running copy of that image. First idea. An image never changes. A new build makes a new image. You can start many containers from one image. Data that must survive, like database files, goes in a volume, not in the container. Second idea. Order in the Dockerfile matters for the cache. Copy package dot json and the lock file, run npm c i, and only then copy your source folder. Then a code change does not reinstall every package. Third idea. Use a multi-stage build. The build stage installs all packages and compiles TypeScript. The runtime stage starts clean, installs only production packages, and copies the dist folder. The final image is smaller. In the runtime stage, add user node, so the app does not run as root. Fourth idea. Add a dot dockerignore file. Without it, a copy of the whole project folder puts your dot env file with API keys into the image,. Fifth idea. The same image runs in every environment. Only the config changes. Secrets come from a secret manager at run time, never from the Dockerfile. Anyone who pulls the image can read a secret that is baked into it. Validate every env var with Zod at start, and stop with a clear message if one is missing. Sixth idea. Docker compose starts the database, a migrate service, and the app together. Inside compose, the app connects to the host name db, not localhost. Health checks and depends on make the app wait for the database and the migrations. Seventh idea. Write migrations with the expand and contract pattern. Add new columns as nullable first, backfill, and remove old columns in a later deploy. Then a rollback only needs the previous image. Tag every image with the Git commit SHA, never only latest, and expose a version endpoint. For a portfolio demo, Render or Railway gives you a public URL in about thirty minutes. For enterprise customers, know the AWS path: E C R for images, App Runner or E C S Fargate to run them, R D S Postgres in private subnets, Secrets Manager, and a NAT gateway so the app can call the Claude API. Here is the frontend analogy. The image is the output of npm run build, frozen together with Node and all node modules. A container is a browser tab that runs that build. A rollback is like promoting an older deployment to production on Vercel. Interviewers ask: what is the difference between an image and a container, why use a multi-stage build, how do you run migrations safely, and what do you do when a deploy breaks production. The short answer to the last one is: roll back first, debug later.",
+  "bites": [
+    {
+      "t": "Image vs container",
+      "body": "An **image** is a read-only file system plus a start command. A **container** is a running process made from an image. One image per version; many containers from one image.",
+      "analogy": "The image is your `npm run build` output frozen with Node; a container is a browser tab that runs it.",
+      "code": "docker build -t docuask-api:local .\ndocker run --rm -p 3000:3000 \\\n  --env-file .env docuask-api:local",
+      "lang": "bash"
+    },
+    {
+      "t": "Volumes keep data alive",
+      "body": "A container has a writable layer. You lose it when you delete the container. Data that must survive, like Postgres files, goes in a **volume**.",
+      "analogy": "Container state is like React component state: gone on unmount. A volume is like a database behind your API.",
+      "code": "volumes:\n  - pgdata:/var/lib/postgresql/data",
+      "lang": "yaml"
+    },
+    {
+      "t": "Layer cache and order",
+      "body": "Each `RUN` result is a layer. Docker reuses unchanged layers. Copy `package.json` and the lock file, run `npm ci`, **then** copy `src`. A code change then does not reinstall packages.",
+      "analogy": "Like the Next.js build cache: unchanged steps do not run again.",
+      "code": "COPY package.json package-lock.json ./\nRUN npm ci\nCOPY src ./src\nRUN npm run build",
+      "lang": "dockerfile"
+    },
+    {
+      "t": "Multi-stage builds",
+      "body": "The build stage installs all packages and runs `tsc`. The runtime stage starts clean, installs only production packages, and copies `dist/`. The final image is smaller and has fewer packages to attack.",
+      "analogy": "You ship the `.next` build output, not the TypeScript compiler.",
+      "code": "FROM node:22-slim AS runtime\nWORKDIR /app\nCOPY package.json package-lock.json ./\nRUN npm ci --omit=dev\nCOPY --from=build /app/dist ./dist",
+      "lang": "dockerfile"
+    },
+    {
+      "t": "Run as a non-root user",
+      "body": "By default a container runs as `root`. The official node image has a user called `node`. Add `USER node` in the runtime stage, and do not make `/app` writable.",
+      "code": "USER node\nEXPOSE 3000\nCMD [\"node\", \"dist/server.js\"]",
+      "lang": "dockerfile"
+    },
+    {
+      "t": ".dockerignore protects secrets",
+      "body": "`COPY . .` copies all files that `.dockerignore` does not exclude. Without it, `.env` (your keys), Mac `node_modules`, and `.git` go into the image.",
+      "analogy": "It is `.gitignore`, but for the files that go into the image.",
+      "code": "node_modules\ndist\n.git\n.env\n.env.*\n!.env.example",
+      "lang": "text"
+    },
+    {
+      "t": "Same image, different config",
+      "body": "The same image runs in every environment. Config comes from env vars at run time. Secrets come from a secret manager. **Never** put a secret in `ENV`: `docker history` shows it.",
+      "analogy": "Like Vercel env vars: server-only values never get the `NEXT_PUBLIC_` prefix.",
+      "code": "const EnvSchema = z.object({\n  DATABASE_URL: z.string().url(),\n  ANTHROPIC_API_KEY: z.string().min(1),\n});",
+      "lang": "ts"
+    },
+    {
+      "t": "Compose: db, migrate, app",
+      "body": "`compose.yaml` runs several containers together. The app waits until `db` is healthy and `migrate` has finished. Inside compose, use the service name `db:5432`, not `localhost`.",
+      "analogy": "Like `npm run dev` with `concurrently`, which starts the frontend and a mock API together.",
+      "code": "depends_on:\n  db:\n    condition: service_healthy\n  migrate:\n    condition: service_completed_successfully",
+      "lang": "yaml"
+    },
+    {
+      "t": "Healthz vs readyz",
+      "body": "`/healthz` checks only that the process runs. `/readyz` checks the database. If liveness checks the DB, a short DB problem restarts every container and makes the outage worse.",
+      "analogy": "Like an uptime ping to `/api/health` that must not depend on a slow backend.",
+      "code": "app.get(\"/healthz\", (_req, res) => {\n  res.json({ status: \"ok\" });\n});",
+      "lang": "ts"
+    },
+    {
+      "t": "Expand / contract migrations",
+      "body": "1) Expand: add the new column as nullable. 2) Backfill. 3) Contract: drop the old column in a **later** deploy. The old app still works with the new schema, so a rollback needs no DB restore. An advisory lock lets only one instance run migrations.",
+      "analogy": "Like a version number in `localStorage` with code that upgrades old saved data, while old code can still read it."
+    },
+    {
+      "t": "Tag images with the Git SHA",
+      "body": "Tag each image with the commit SHA. A `/version` endpoint returns it. Never deploy only `latest`: you cannot tell which code runs, and you have no exact rollback target.",
+      "analogy": "Each Vercel deployment has its own URL; the SHA tag is the same idea for images.",
+      "code": "docker build --platform linux/amd64 \\\n  --build-arg GIT_SHA=\"$SHA\" \\\n  -t \"$IMAGE:$SHA\" .",
+      "lang": "bash"
+    },
+    {
+      "t": "AWS path and rollback",
+      "body": "ECR stores images. App Runner runs them. RDS Postgres sits in private subnets. Secrets Manager holds keys. A NAT gateway lets the app call the Claude API. To roll back, move the `prod` tag to the last good SHA.",
+      "analogy": "Rollback is Vercel \"Promote to Production\" on an older deployment."
+    }
+  ],
+  "drills": [
+    {
+      "type": "mcq",
+      "q": "What does this command do?",
+      "code": "docker compose down",
+      "lang": "bash",
+      "options": [
+        "Stops and removes containers and deletes the database volume",
+        "Stops and removes containers and keeps the volumes",
+        "Only pauses the containers",
+        "Deletes the images"
+      ],
+      "answer": 1,
+      "why": "`down` removes containers but keeps named volumes like `pgdata`. Only `down -v` deletes the volumes and your DB data."
+    },
+    {
+      "type": "bug",
+      "q": "Tap the line that makes every code change reinstall all packages.",
+      "code": "FROM node:22-slim AS deps\nWORKDIR /app\nCOPY . .\nRUN npm ci\nRUN npm run build\nCMD [\"node\", \"dist/server.js\"]",
+      "lang": "dockerfile",
+      "answer": 3,
+      "why": "`COPY . .` before `npm ci` breaks the layer cache on every code change. Copy `package.json` and `package-lock.json` first, run `npm ci`, then copy `src`."
+    },
+    {
+      "type": "tf",
+      "q": "`EXPOSE 3000` in a Dockerfile opens port 3000 to the internet.",
+      "answer": false,
+      "why": "`EXPOSE` only documents the port. You publish a port with `-p 3000:3000` or `ports:` in compose."
+    },
+    {
+      "type": "order",
+      "q": "Put the expand / contract steps in order.",
+      "items": [
+        "Add the new column as nullable",
+        "Deploy code that writes old and new columns",
+        "Backfill the data",
+        "Remove the old column in a later deploy"
+      ],
+      "why": "The old app version must still work at each step. You drop the old column last, in a later deploy, so a rollback does not need a DB rollback."
+    },
+    {
+      "type": "bug",
+      "q": "Tap the line with the security bug.",
+      "code": "FROM node:22-slim AS runtime\nENV NODE_ENV=production\nENV ANTHROPIC_API_KEY=sk-ant-abc123\nWORKDIR /app\nCOPY --from=build /app/dist ./dist\nUSER node\nCMD [\"node\", \"dist/server.js\"]",
+      "lang": "dockerfile",
+      "answer": 3,
+      "why": "A secret in `ENV` stays in the image. Anyone who pulls it reads the key with `docker history` or `docker inspect`. Inject it at run time and rotate the key."
+    },
+    {
+      "type": "blank",
+      "q": "Fill the blank so the app connects to the Postgres container in compose.",
+      "code": "# compose.yaml, app service\nDATABASE_URL: postgres://u:p@____:5432/app",
+      "lang": "yaml",
+      "options": [
+        "localhost",
+        "db",
+        "127.0.0.1",
+        "postgres.local"
+      ],
+      "answer": 1,
+      "why": "Inside a container, `localhost` is the container itself. Compose service names work as host names, so use `db`."
+    },
+    {
+      "type": "mcq",
+      "q": "What does `GET /healthz` return when the database is down?",
+      "code": "app.get(\"/healthz\", (_req, res) => {\n  res.json({ status: \"ok\" });\n});\napp.get(\"/readyz\", async (_req, res) => {\n  try {\n    await db.query(\"SELECT 1\");\n    res.json({ status: \"ready\" });\n  } catch {\n    res.status(503)\n      .json({ status: \"db_unavailable\" });\n  }\n});",
+      "lang": "ts",
+      "options": [
+        "503 with db_unavailable",
+        "200 with status ok",
+        "500 Internal Server Error",
+        "The request hangs"
+      ],
+      "answer": 1,
+      "why": "`/healthz` does not touch the DB, so it returns 200. Only `/readyz` returns 503. This is on purpose: a DB problem must not restart every container."
+    },
+    {
+      "type": "bug",
+      "q": "Tap the line that will break the deploy on an x86 server.",
+      "code": "# on an M2 MacBook\nIMAGE=docuask-api\nSHA=$(git rev-parse HEAD)\ndocker build -t \"$IMAGE:$SHA\" .\ndocker push \"$IMAGE:$SHA\"",
+      "lang": "bash",
+      "answer": 4,
+      "why": "On Apple Silicon the image is `arm64`. The x86 server fails with \"exec format error\". Add `--platform linux/amd64` or build in CI on an x86 runner."
+    },
+    {
+      "type": "tf",
+      "q": "If the database schema still works with the old code, a rollback needs only the previous image.",
+      "answer": true,
+      "why": "This is the reason for expand / contract. A rollback runs the last good image again, and the schema stays."
+    },
+    {
+      "type": "mcq",
+      "q": "Your app must call the Claude API from App Runner with a VPC connector. The calls time out. What is missing?",
+      "options": [
+        "A public IP on RDS",
+        "`EXPOSE 443` in the Dockerfile",
+        "An inbound rule on sg-apprunner",
+        "A NAT gateway and a route from the private subnets"
+      ],
+      "answer": 3,
+      "why": "With a VPC connector, all outbound traffic goes through the VPC. Private subnets need a NAT gateway to reach the internet. Inbound rules do not affect outbound calls."
+    },
+    {
+      "type": "blank",
+      "q": "Fill the blank so the app runs as a non-root user.",
+      "code": "COPY --from=build /app/dist ./dist\n____\nEXPOSE 3000\nCMD [\"node\", \"dist/server.js\"]",
+      "lang": "dockerfile",
+      "options": [
+        "USER root",
+        "RUN chmod -R 777 /app",
+        "USER node"
+      ],
+      "answer": 2,
+      "why": "The official node image has a user called `node`. `chmod 777` makes `/app` writable, which you do not want."
+    },
+    {
+      "type": "order",
+      "q": "Put the rollback steps in order.",
+      "items": [
+        "Find the last good SHA",
+        "Point the prod tag at that image",
+        "Wait for health checks to pass",
+        "Check /version and run the smoke test",
+        "Write down what happened"
+      ],
+      "why": "Roll back first, confirm it worked, then write the incident note. Debugging comes after the service is safe."
+    },
+    {
+      "type": "bug",
+      "q": "Tap the line that can delete all your documents when you restart compose.",
+      "code": "services:\n  db:\n    image: pgvector/pgvector:pg16\n    environment:\n      POSTGRES_DB: docuask\n    volumes: []\n    healthcheck:\n      test: [\"CMD-SHELL\", \"pg_isready\"]",
+      "lang": "yaml",
+      "answer": 6,
+      "why": "With no volume, the DB files live in the container's writable layer. `docker compose down` deletes them. Mount `pgdata:/var/lib/postgresql/data`."
+    },
+    {
+      "type": "mcq",
+      "q": "Why does the CI pipeline tag the image with `$SHA` and not only `latest`?",
+      "options": [
+        "`latest` builds more slowly",
+        "ECR does not accept `latest`",
+        "You know which code runs and have an exact image to roll back to",
+        "SHA tags are smaller"
+      ],
+      "answer": 2,
+      "why": "A mutable `latest` tag hides which code runs. SHA tags are the rollback targets, and `/version` shows the SHA."
+    },
+    {
+      "type": "mcq",
+      "q": "Three App Runner instances start at once with `RUN_MIGRATIONS_ON_START=true`. What stops them from running the same migration three times?",
+      "options": [
+        "A Postgres advisory lock and the schema_migrations table",
+        "`depends_on` in compose",
+        "The Docker HEALTHCHECK",
+        "`npm ci`"
+      ],
+      "answer": 0,
+      "why": "`pg_advisory_lock` lets one instance run migrations while the others wait. `schema_migrations` records which files already ran. `depends_on` is a compose feature, not App Runner."
+    }
+  ],
+  "speak": [
+    {
+      "prompt": "Explain to an interviewer the difference between a Docker image and a container.",
+      "points": [
+        "Image is read-only: files plus start command",
+        "Container is a running process from an image",
+        "Many containers from one image",
+        "Writable layer is lost; use a volume",
+        "Analogy: build output vs browser tab"
+      ]
+    },
+    {
+      "prompt": "Explain how you run database migrations safely when you deploy.",
+      "points": [
+        "Numbered SQL files and a schema_migrations table",
+        "Run before traffic, or at start with an advisory lock",
+        "One transaction per file",
+        "Expand / contract: nullable first, drop later",
+        "Rollback needs only the previous image"
+      ]
+    },
+    {
+      "prompt": "A deploy just broke production. Tell the customer's team what you do.",
+      "points": [
+        "Roll back first, debug later",
+        "Move the prod tag to the last good SHA",
+        "Confirm with /version and a smoke test",
+        "Tell the customer what happened, with times",
+        "Add a test or eval, then fix forward"
+      ]
+    }
+  ]
+}

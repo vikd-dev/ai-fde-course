@@ -1,0 +1,267 @@
+{
+  "lesson": 10,
+  "title": "Agents and When Not to Use Them",
+  "audio": "Lesson ten is about agents, and about when not to use them. An agent is a program where the model decides the next step. You give the model a goal and a set of tools. It calls a tool, reads the result, and decides what to do next. It repeats this until the goal is done or a limit stops it. Most AI features do not need an agent. Picture a ladder with four rungs. Rung one is a single call, such as classifying a ticket. Rung two is a workflow, where your code runs fixed steps. Rung three is a router, where the model picks one branch and your code runs it. Rung four is an agent, where the model picks every step in a loop. Start at the bottom, and climb only when the rung below cannot do the job. Here are the ideas that matter most. First, use a four question checklist. Are the steps hard to write in advance? Does the result pay for more tokens and time? Can errors be caught? And is a wrong action cheap to fix? If any answer is no, stay on a lower rung. Second, the agent loop is a while loop around tool calling. Send the messages and tools. If the stop reason is end turn, stop. If it is tool use, run each tool, send all the results back in one user message, and call the model again. Third, every loop needs a max steps limit, a cost budget, and saved state. A typical limit is eight to fifteen model calls, and a typical budget for TicketPilot is about twenty five cents per ticket. Fourth, memory comes in two kinds. Conversation memory is the messages array, and it grows with every step, so cost grows too. Stored memory lives in Postgres, and the model reads it through a tool. Fifth, risky tools need human approval. When the model asks to issue a refund, your code does not run it. It saves a pending action and the full messages in Postgres, and the run waits. A human approves or rejects. Then the loop continues. The pause can last days, so the state must live in a database, not in memory. Sixth, guardrails live in your code. Validate every tool input with Zod. Check business rules, such as a refund not larger than the order total. Use the tool use ID as an idempotency key, so a retry does not pay twice. Seventh, log one structured line per step, with tokens, tools, and cost. Here is the frontend picture. A workflow is a multi step checkout form, where your code controls the order. An agent is a user who explores your app freely, so you add guards. Human approval is the are you sure modal. In interviews, expect this: a customer asks for an agent. How do you decide if an agent is the right design? Answer with the checklist and the cost per item for both designs.",
+  "bites": [
+    {
+      "t": "What an agent is",
+      "body": "In an agent, the **model** decides the next step. It calls a tool, reads the result, and picks the next action, in a loop, until the goal is done or a limit stops it. Most AI features do not need this.",
+      "analogy": "An agent is like a user who explores your app freely: you cannot predict the click path, so you add guards."
+    },
+    {
+      "t": "The four-rung ladder",
+      "body": "1. Single call. 2. Workflow: your code runs fixed steps. 3. Router: the model picks one branch, your code runs it. 4. Agent: the model picks every step. Cost and risk grow as you climb. Pick the lowest rung that works.",
+      "analogy": "Single call = one `fetch()`. Workflow = a checkout form. Router = Next.js routing, where the model's answer is the URL."
+    },
+    {
+      "t": "The four-question checklist",
+      "body": "Are the steps hard to write in advance? Does the result pay for more tokens and time? Can errors be caught? Is a wrong action cheap to fix? If any answer is **no**, stay on a lower rung, or put human approval in front of risky tools."
+    },
+    {
+      "t": "The agent loop",
+      "body": "Send messages and tools. If `stop_reason` is `\"end_turn\"`, stop. If it is `\"tool_use\"`, run each tool and send **all** results in **one** user message. Then call the model again.",
+      "analogy": "Like a `while` loop that polls an API until the job status says \"done\".",
+      "code": "while (run.steps < LIMITS.maxSteps) {\n  const res = await callModel(run);\n  run.steps += 1;\n  if (res.stop_reason === \"end_turn\") break;\n  const results = await runTools(res);\n  run.messages.push(\n    { role: \"user\", content: results });\n}",
+      "lang": "ts"
+    },
+    {
+      "t": "Max steps and a budget",
+      "body": "The model can repeat a tool call forever when a result confuses it. Stop after 8–15 model calls. Each step re-sends the full history, so compute cost from `res.usage` after every step and stop at the budget (about $0.25 per ticket).",
+      "analogy": "Like the guard in a `useEffect` that stops an infinite re-render loop."
+    },
+    {
+      "t": "Run state in a database row",
+      "body": "Keep status, `messages`, step count and cost in an `agent_runs` row. You need it to audit the run and to resume after a pause. Status is `running`, `awaiting_approval`, `done` or `failed`.",
+      "analogy": "Like a draft saved to the server, so a page reload does not lose it."
+    },
+    {
+      "t": "Planning and effort",
+      "body": "Inline plan: the system prompt asks for a 2–4 line plan before the first tool call. It is cheap and the logs show intent. A separate planning call with structured output moves you back to a workflow. `output_config.effort` sets how much the model thinks.",
+      "analogy": "Like writing the component tree on paper before you write JSX."
+    },
+    {
+      "t": "Two kinds of memory",
+      "body": "Conversation memory is the `messages` array: one run, grows every step, so cost grows. Stored memory lives in Postgres across runs, and the model reads it through a tool such as `get_customer_history`. Keep tool results short.",
+      "analogy": "Conversation memory is React state; stored memory is the database behind your API."
+    },
+    {
+      "t": "Human approval for risky tools",
+      "body": "When the model asks for `issue_refund`, your code does **not** run it. It saves a pending action (tool name, input, `tool_use_id`) and the messages, then sets `awaiting_approval`. A human approves or rejects. The loop then continues from the database.",
+      "analogy": "Like the \"Are you sure?\" modal: the action waits until someone clicks Confirm."
+    },
+    {
+      "t": "Every tool_use needs a result",
+      "body": "One assistant message can hold several `tool_use` blocks. The next user message must have a `tool_result` for each one, or the call returns 400. When you pause, save the safe tools' results (`other_results`) and send them with the approval result.",
+      "analogy": "Like `Promise.all`: you resolve every promise in the batch, not only the first."
+    },
+    {
+      "t": "Guardrails live in code",
+      "body": "The model cannot skip checks in your code. Validate inputs with Zod. Check business rules (refund not above the order total). Give only the tools the task needs. Use `tool_use_id` as an idempotency key so a retry does not pay twice.",
+      "analogy": "Like server-side validation: the disabled button in the UI is not the real protection.",
+      "code": "if (args.amount_inr > order.total_inr) {\n  return fail(\"Refund is above the total.\");\n}",
+      "lang": "ts"
+    },
+    {
+      "t": "Log every step",
+      "body": "Log one JSON line per step with `pino`: run ID, step, `stop_reason`, tool names, tokens, step cost and total cost. When a customer says \"the bot did something strange\", you replay the log. Managed options exist (Managed Agents, Claude Agent SDK, LangGraph), but know the hand-written loop.",
+      "analogy": "Like the Network tab in DevTools: every request, its payload and its timing."
+    }
+  ],
+  "drills": [
+    {
+      "type": "mcq",
+      "q": "Workflow or agent? Classify each KiranaKart ticket as refund, delivery, product_issue, account or other.",
+      "options": [
+        "Single call",
+        "Workflow",
+        "Router",
+        "Agent"
+      ],
+      "answer": 0,
+      "why": "One request, one answer. No tools and no steps. A cheap model does this well, so any higher rung only adds cost."
+    },
+    {
+      "type": "order",
+      "q": "Put the expected steps for ticket T-1001 (broken eggs) in order.",
+      "items": [
+        "get_ticket",
+        "get_order",
+        "issue_refund: the run pauses",
+        "A human approves the refund",
+        "draft_reply",
+        "end_turn with a one-line summary"
+      ],
+      "why": "The prompt says to look up the ticket and order before a decision, a human approves each refund, and the run finishes with draft_reply."
+    },
+    {
+      "type": "mcq",
+      "q": "What does this print?",
+      "code": "const LIMIT = 3;\nlet steps = 0;\nwhile (steps < LIMIT) {\n  steps += 1;\n  const stop: string = \"tool_use\";\n  if (stop === \"end_turn\") break;\n}\nconsole.log(steps);",
+      "lang": "ts",
+      "options": [
+        "3",
+        "1",
+        "It loops forever",
+        "4"
+      ],
+      "answer": 0,
+      "why": "The model never says end_turn, so the max-steps guard stops the loop after 3 steps. Without the guard it would loop forever."
+    },
+    {
+      "type": "bug",
+      "q": "Tap the line with the bug.",
+      "code": "const res = await client.messages.create({\n  model: \"claude-opus-5-5\", max_tokens: 16000,\n  system: SYSTEM, tools, messages,\n});\nconst text = res.content\n  .filter((b): b is Anthropic.TextBlock =>\n    b.type === \"text\")\n  .map((b) => b.text).join(\"\\n\");\nmessages.push(\n  { role: \"assistant\", content: text });",
+      "lang": "ts",
+      "answer": 10,
+      "why": "It pushes only the text. The tool_use blocks are lost, so the next tool_result points to nothing. Push `content: res.content` exactly as received."
+    },
+    {
+      "type": "mcq",
+      "q": "Workflow or agent? 5,000 invoices a day: extract fields, validate them, match a purchase order, post to the ERP.",
+      "options": [
+        "Single call",
+        "Workflow",
+        "Router",
+        "Agent"
+      ],
+      "answer": 1,
+      "why": "The steps are fixed, so your code should control them. Use structured output for extraction and plain code for the rest. Send only the hard cases to a model step or a human."
+    },
+    {
+      "type": "tf",
+      "q": "`strict: true` on a tool makes sure the model follows your business rules, such as a refund not above the order total.",
+      "answer": false,
+      "why": "`strict: true` guarantees the input shape only. Check business rules in `runTool` and return `is_error: true` with a clear message."
+    },
+    {
+      "type": "blank",
+      "q": "Fill the blank in the loop.",
+      "code": "if (res.stop_reason === \"____\") {\n  return finish(run, \"done\", text);\n}",
+      "lang": "ts",
+      "options": [
+        "tool_use",
+        "max_tokens",
+        "end_turn"
+      ],
+      "answer": 2,
+      "why": "`end_turn` means the model is done. `tool_use` means it wants you to run tools and call it again."
+    },
+    {
+      "type": "bug",
+      "q": "Tap the line with the bug.",
+      "code": "case \"issue_refund\": {\n  const args = RefundInput.parse(input);\n  const order = ORDERS[args.order_id];\n  if (!order) return fail(\"Order not found.\");\n  if (args.amount_inr < order.total_inr) {\n    return fail(\"Refund is above the total.\");\n  }\n  return payRefund(args, toolUseId);\n}",
+      "lang": "ts",
+      "answer": 5,
+      "why": "The comparison is reversed. It blocks valid refunds and allows refunds above the total. Use `>`."
+    },
+    {
+      "type": "mcq",
+      "q": "Workflow or agent? The model labels a ticket \"refund\" or \"delivery\". Your code then runs the fixed refund flow or the fixed tracking flow.",
+      "options": [
+        "Single call",
+        "Workflow",
+        "Router",
+        "Agent"
+      ],
+      "answer": 2,
+      "why": "The model picks one branch and your code runs it. That is a router, like Next.js routing with the model's answer as the URL."
+    },
+    {
+      "type": "mcq",
+      "q": "What does this print?",
+      "code": "const PRICE = { inPerM: 4, outPerM: 20 };\nconst u = { input: 10_000, output: 1_000 };\nconst cost =\n  (u.input * PRICE.inPerM +\n    u.output * PRICE.outPerM) / 1_000_000;\nconsole.log(cost);",
+      "lang": "ts",
+      "options": [
+        "0.24",
+        "0.06",
+        "0.04",
+        "60"
+      ],
+      "answer": 1,
+      "why": "10,000 x 4 = 40,000 and 1,000 x 20 = 20,000. The sum is 60,000, divided by 1,000,000 gives 0.06 dollars for this Opus step."
+    },
+    {
+      "type": "order",
+      "q": "Put the human-approval flow in order.",
+      "items": [
+        "The model returns a tool_use for issue_refund",
+        "Code saves a pending action, does not run it",
+        "Run status is set to awaiting_approval",
+        "A human clicks Approve or Reject",
+        "Code runs the tool or writes a reject result",
+        "The loop continues from the saved state"
+      ],
+      "why": "The risky tool runs only after a human decision, and the state lives in Postgres so the pause can last days."
+    },
+    {
+      "type": "bug",
+      "q": "Tap the line that breaks idempotency.",
+      "code": "const r = await pool.query(\n  `INSERT INTO refunds\n   (order_id, amount_inr, reason, tool_use_id)\n   VALUES ($1, $2, $3, $4)\n   ON CONFLICT DO NOTHING\n   RETURNING id`,\n  [orderId, amt, reason, crypto.randomUUID()],\n);",
+      "lang": "ts",
+      "answer": 7,
+      "why": "A random key is new on every retry, so it never conflicts. Pass the `tool_use_id`, which stays the same for the same request."
+    },
+    {
+      "type": "mcq",
+      "q": "Workflow or agent? \"Resolve this ticket.\" Each ticket needs a different mix of lookups, a policy check, maybe a refund, and a reply.",
+      "options": [
+        "Single call",
+        "Workflow",
+        "Router",
+        "Agent"
+      ],
+      "answer": 3,
+      "why": "The steps change per ticket and are hard to write in advance. Use an agent, with max steps, a budget, and human approval for refunds."
+    },
+    {
+      "type": "blank",
+      "q": "Fill the blank.",
+      "code": "Use the ____ as the idempotency key,\nso a retry does not pay the refund twice.",
+      "lang": "text",
+      "options": [
+        "order total",
+        "tool_use_id",
+        "current step number"
+      ],
+      "answer": 1,
+      "why": "The `tool_use_id` is unique per tool call and stays the same on a retry. The order total and step number do not identify one call."
+    },
+    {
+      "type": "tf",
+      "q": "When the cost of an error is high, you can still use an agent if a human approves the risky tools.",
+      "answer": true,
+      "why": "The lesson says exactly this: put a human-approval gate in front of risky tools such as `issue_refund`."
+    }
+  ],
+  "speak": [
+    {
+      "prompt": "Explain to a customer who asks you to \"build an agent\" for 5,000 invoices a day: is an agent the right design?",
+      "points": [
+        "Four checks: complexity, value, can errors be caught, cost of error",
+        "Fixed steps mean a workflow",
+        "Model step or human queue only for hard cases",
+        "Show cost per invoice for both designs"
+      ]
+    },
+    {
+      "prompt": "Explain to an interviewer: walk me through your production agent loop and its controls.",
+      "points": [
+        "end_turn stops, tool_use runs tools",
+        "All tool results in one user message",
+        "Max steps and a cost budget from usage",
+        "Run state in a database row",
+        "One JSON log line per step"
+      ]
+    },
+    {
+      "prompt": "Explain to an interviewer: how do you add human approval to a refund tool?",
+      "points": [
+        "Mark the tool risky in code, not in the prompt",
+        "Save a pending action, messages and other results",
+        "Reviewer approves or rejects in a dashboard",
+        "tool_use_id as idempotency key",
+        "Resume the loop from the saved state"
+      ]
+    }
+  ]
+}

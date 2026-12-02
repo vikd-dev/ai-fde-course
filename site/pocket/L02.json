@@ -1,0 +1,265 @@
+{
+ "lesson": 2,
+ "title": "Authentication and Authorization",
+ "audio": "Lesson two is about authentication and authorization. Two questions protect every request. Authentication asks: who are you? Authorization asks: what are you allowed to do? If authentication fails, the server returns four oh one. If authorization fails, it returns four oh three. Here are the ideas that matter most. One. HTTP has no memory, so the client sends a proof of identity with every request. There are two common types. A session cookie holds a long random ID that points to a session row in the database. A JWT is a small signed JSON object that the server checks without a database lookup. Use sessions for web apps. Use JWTs for mobile apps, command line tools, and service to service calls. Two. Protect the session cookie. Set it as http only, so JavaScript cannot read it. Set it as secure, so the browser sends it only over HTTPS. Set same site to lax. Store only a hash of the token in the database. Do not keep tokens in local storage, because one cross site scripting bug can read them. Three. Hash passwords with a slow function, such as argon two i d, or bcrypt with cost twelve or more. Never use a fast hash such as SHA two fifty six for passwords. Return one message for an unknown email and for a wrong password. Four. A JWT payload is encoded, not encrypted. Anyone can read it. Always verify the signature, the algorithm, the issuer, the audience, and the expiry. Keep access tokens short, about fifteen minutes. Use refresh tokens that rotate, and revoke the whole family when an old one comes back. Five. Cookie auth needs CSRF protection. Another site can make the browser send a POST with your cookie. Use same site lax, check the origin header on every request that changes state, and never change state on a GET. Six. Sign in with Google uses the authorization code flow with PKCE. Your server creates a state, a nonce, and a code verifier. It checks the state at the callback, exchanges the code on the back channel, verifies the ID token, and finds the user by the Google sub claim. Enterprise customers use SSO through Okta or Microsoft Entra ID, with OIDC or SAML. Seven. Check permissions, not role names, and deny by default. In a multi tenant app, take the tenant ID from the session, never from the request, and add it to every query. Return four oh four for another tenant's data, so IDs do not leak. A frontend analogy: hiding a delete button with conditional rendering is only display. The server permission check is the real lock. Interviewers often ask for the difference between authentication and authorization, sessions or JWTs for a web app, and the OAuth flow with PKCE.",
+ "bites": [
+  {
+   "t": "Authentication vs authorization",
+   "body": "Authentication asks: who are you? If it fails, return **401**. Authorization asks: what may you do? If it fails, return **403**. Both checks run on the server for every request.",
+   "analogy": "`{user.role === \"admin\" && <DeleteButton />}` only hides a button. The server check is the one that enforces the rule."
+  },
+  {
+   "t": "Two kinds of proof",
+   "body": "HTTP has no memory, so the client sends proof with every request. A **session cookie** holds a random ID that points to a database row. A **JWT** is signed JSON that the server checks without a database lookup. Use sessions for web apps and JWTs for mobile, CLI, and service-to-service calls.",
+   "analogy": "A session store is like a `Map<sessionId, user>` in React context, but in Postgres, so it survives a restart."
+  },
+  {
+   "t": "Session cookie flags",
+   "body": "Make 32 random bytes per login and store only their SHA-256 hash. `HttpOnly` stops JavaScript from reading the cookie. `Secure` sends it over HTTPS only. Never keep tokens in `localStorage`: one XSS bug can read them.",
+   "analogy": "You see this cookie in DevTools > Application > Cookies. With `httpOnly`, `document.cookie` cannot read it.",
+   "code": "Set-Cookie: __Host-sid=<random>;\n  HttpOnly; Secure; SameSite=Lax;\n  Path=/; Max-Age=604800",
+   "lang": "text"
+  },
+  {
+   "t": "Hash passwords slowly",
+   "body": "Never store plain passwords, and never use fast hashes such as SHA-256 or MD5 for them. Use **argon2id**, or bcrypt with cost 12+. For an unknown email, verify against a dummy hash, and send one message: \"Email or password is wrong\".",
+   "analogy": "Like the content hash in `main.3f9a1c.js`: easy to compute from the input, impossible to reverse.",
+   "code": "const hash = await argon2.hash(password);\n// login: same work for unknown emails\nconst ok = await argon2.verify(\n  user?.password_hash ?? DUMMY_HASH,\n  input.password,\n);",
+   "lang": "ts"
+  },
+  {
+   "t": "A JWT is readable",
+   "body": "A JWT is `header.payload.signature`, each part base64url-encoded. The payload is **encoded, not encrypted**: anyone can read it. The signature only proves that nobody changed it. Put IDs and roles in it, never secrets or personal data.",
+   "analogy": "You can paste it into jwt.io and read it, like the `user` object in your auth context."
+  },
+  {
+   "t": "Verify every JWT claim",
+   "body": "Check the signature, `alg`, `iss`, `aud`, and `exp`. The `jose` library does all of this in `jwtVerify`. Never decode a token in place of verifying it. Never accept `alg: none`.",
+   "code": "const { payload } = await jwtVerify(\n  token, jwtKey, {\n    issuer: \"docuask-api\",\n    audience: \"docuask-clients\",\n    algorithms: [\"HS256\"],\n  });",
+   "lang": "ts"
+  },
+  {
+   "t": "Short access, rotating refresh",
+   "body": "You cannot easily revoke a JWT, so keep access tokens short: 5 to 15 minutes. A refresh token lives for days and is stored hashed in the database. Each refresh returns a new one. If a used refresh token comes back, revoke the whole family.",
+   "analogy": "Like TanStack Query `staleTime`: data is fresh for a short time, then you refetch."
+  },
+  {
+   "t": "CSRF and its defences",
+   "body": "Another site can make the user's browser send a `POST` to your site, and the browser attaches your cookie. Use `SameSite=Lax` plus an `Origin` check on every `POST`, `PUT`, `PATCH`, and `DELETE`. Never change state on `GET`. CORS is not a CSRF defence.",
+   "analogy": "Think of a malicious page that auto-submits a hidden `<form>` to your site."
+  },
+  {
+   "t": "Sign in with Google: PKCE",
+   "body": "Your server makes `state`, `nonce`, and a PKCE `code_verifier`, then redirects to Google. Google sends back a one-time `code`. Your server checks `state` and exchanges the code plus the verifier server to server. It verifies the `id_token` and finds the user by `sub`.",
+   "analogy": "This is what `next-auth` does for \"Sign in with Google\". Now you build the server side yourself."
+  },
+  {
+   "t": "Enterprise SSO",
+   "body": "Enterprise IT controls login in an IdP such as Okta or Microsoft Entra ID. OIDC uses JSON and JWTs. SAML uses signed XML. SCIM lets the IdP create and deactivate users in your app."
+  },
+  {
+   "t": "RBAC: check permissions",
+   "body": "Users have roles. Roles have permissions. Check the permission in code, such as `documents:delete`, not the role name, so a new role needs no code change. Deny by default: a route without a check is a bug.",
+   "analogy": "It looks like conditional rendering by role, but on the server it is enforcement, not display.",
+   "code": "const PERMISSIONS = {\n  admin: [\"documents:read\",\n    \"documents:write\", \"documents:delete\"],\n  member: [\"documents:read\",\n    \"documents:write\"],\n} as const;",
+   "lang": "ts"
+  },
+  {
+   "t": "Tenant isolation",
+   "body": "Every customer-owned row has a `tenant_id`. Take it from the session or token, **never** from the body, query, or a header. Add it to every query. Return **404**, not 403, for another tenant's row, so IDs do not leak.",
+   "analogy": "Like filtering a list by `orgId` before you render it, but done in SQL, every time.",
+   "code": "SELECT id, title FROM documents\nWHERE id = $1\n  AND tenant_id = $2; -- from the session",
+   "lang": "sql"
+  }
+ ],
+ "drills": [
+  {
+   "type": "mcq",
+   "q": "A logged-in `member` sends `DELETE /api/documents/42`. What does the member get?",
+   "lang": "ts",
+   "code": "const PERMISSIONS = {\n  admin: [\"docs:read\", \"docs:write\",\n    \"docs:delete\"],\n  member: [\"docs:read\", \"docs:write\"],\n};\napp.delete(\"/api/documents/:id\",\n  requirePermission(\"docs:delete\"),\n  deleteDocument);",
+   "options": [
+    "401 Unauthorized",
+    "403 Forbidden",
+    "404 Not Found",
+    "204 No Content"
+   ],
+   "answer": 1,
+   "why": "The member is authenticated, so it is not 401. The role does not have `docs:delete`, so authorization fails with 403."
+  },
+  {
+   "type": "bug",
+   "q": "Tap the line with the bug.",
+   "lang": "ts",
+   "code": "const me = requireUser(req);\nconst input = DocumentBody.parse(req.body);\nconst { rows } = await pool.query(\n  `INSERT INTO documents\n     (tenant_id, title, created_by)\n   VALUES ($1, $2, $3) RETURNING id`,\n  [input.tenantId, input.title, me.id],\n);\nres.status(201).json({ data: rows[0] });",
+   "answer": 7,
+   "why": "The tenant ID comes from the request body, which the client controls. A user can write into another company's tenant. Use `me.tenantId` from the session."
+  },
+  {
+   "type": "tf",
+   "q": "A JWT payload is encrypted, so it is safe to put a customer's PAN number in it.",
+   "answer": false,
+   "why": "The payload is only base64url-encoded. Anyone can paste the token into jwt.io and read it. Put only IDs and roles in it."
+  },
+  {
+   "type": "order",
+   "q": "Put the checks for `DELETE /api/documents/42` in order.",
+   "items": [
+    "Authentication: is the cookie valid? (else 401)",
+    "Authorization: has the role the permission? (else 403)",
+    "Tenant check: DELETE ... AND tenant_id (0 rows: 404)",
+    "Success: 204 No Content"
+   ],
+   "why": "First find out who the caller is, then what they may do, then whether the row belongs to their tenant."
+  },
+  {
+   "type": "mcq",
+   "q": "A user in tenant 3 asks for document 42. Document 42 belongs to tenant 5. What does the user get?",
+   "lang": "ts",
+   "code": "const r = await pool.query(\n  `SELECT id, title FROM documents\n   WHERE id = $1 AND tenant_id = $2`,\n  [42, me.tenantId], // me.tenantId = 3\n);\nif (!r.rows[0]) throw new HttpError(404,\n  \"not_found\", \"Document not found\");\nres.json({ data: r.rows[0] });",
+   "options": [
+    "200 with document 42",
+    "403 Forbidden",
+    "500 Internal Server Error",
+    "404 Not Found"
+   ],
+   "answer": 3,
+   "why": "The tenant filter returns 0 rows, so the code throws 404. 403 would confirm that ID 42 exists in another tenant."
+  },
+  {
+   "type": "bug",
+   "q": "Tap the line with the bug in this session cookie.",
+   "lang": "ts",
+   "code": "res.cookie(\"sid\", token, {\n  httpOnly: false,\n  secure: isProd,\n  sameSite: \"lax\",\n  path: \"/\",\n  maxAge: SESSION_TTL_MS,\n});",
+   "answer": 2,
+   "why": "With `httpOnly: false`, any script in the page can read the cookie, so one XSS bug steals the session. Set `httpOnly: true`."
+  },
+  {
+   "type": "blank",
+   "q": "Fill the blank so a user sees only their own company's documents.",
+   "lang": "sql",
+   "code": "SELECT id, title FROM documents\nWHERE id = $1\n  AND ____ = $2; -- $2 from the session",
+   "options": [
+    "tenant_id",
+    "created_by",
+    "user_id"
+   ],
+   "answer": 0,
+   "why": "`tenant_id` isolates customers. `created_by` limits rows to one user, so colleagues in the same company could not see shared documents."
+  },
+  {
+   "type": "mcq",
+   "q": "Why is SHA-256 fine for a session token hash but wrong for a password hash?",
+   "options": [
+    "SHA-256 is slow, so it is too slow for logins.",
+    "The token is 256 random bits; a password can be guessed fast.",
+    "SHA-256 can be reversed for short passwords.",
+    "Session tokens are never stored, so the hash does not matter."
+   ],
+   "answer": 1,
+   "why": "Nobody can guess 256 random bits. A human password is guessable, and a GPU computes billions of SHA-256 hashes per second. Use argon2id for passwords."
+  },
+  {
+   "type": "tf",
+   "q": "CORS is not a CSRF defence: a cross-site form `POST` still reaches your server.",
+   "answer": true,
+   "why": "CORS only stops the attacker's page from reading the response. The request still runs. Use SameSite cookies and an Origin check."
+  },
+  {
+   "type": "bug",
+   "q": "Tap the line with the bug.",
+   "lang": "ts",
+   "code": "const { payload } = await jwtVerify(\n  token, jwtKey, {\n    issuer: \"docuask-api\",\n    audience: \"docuask-clients\",\n    algorithms: [\"HS256\", \"none\"],\n  },\n);",
+   "answer": 5,
+   "why": "Never accept `none` or any algorithm you did not choose. Attackers send `alg: none` tokens with no signature. Use `algorithms: [\"HS256\"]`."
+  },
+  {
+   "type": "order",
+   "q": "Put the Sign in with Google steps in order.",
+   "items": [
+    "Server makes state, nonce, code_verifier",
+    "Redirect to Google with code_challenge",
+    "User logs in; Google redirects with code",
+    "Server checks state against the cookie",
+    "Server exchanges code + verifier for tokens",
+    "Verify id_token, find user by sub, start session"
+   ],
+   "why": "The random values must exist before the redirect. The state check blocks login CSRF. The back-channel exchange keeps the secret and verifier out of the browser."
+  },
+  {
+   "type": "mcq",
+   "q": "What does PKCE protect against?",
+   "options": [
+    "A stolen authorization code being exchanged for tokens",
+    "XSS reading the session cookie",
+    "Two users with the same password",
+    "A JWT with an expired `exp`"
+   ],
+   "answer": 0,
+   "why": "The server sends `sha256(code_verifier)` at the start and the verifier at the exchange. A stolen code is useless without the verifier."
+  },
+  {
+   "type": "blank",
+   "q": "Fill the blank to make a session token with 256 bits of randomness.",
+   "lang": "ts",
+   "code": "const token = crypto\n  .randomBytes(____)\n  .toString(\"base64url\");",
+   "options": [
+    "8",
+    "32",
+    "256"
+   ],
+   "answer": 1,
+   "why": "32 bytes are 256 bits. 8 bytes are too few to resist guessing. `randomBytes` counts bytes, not bits, so 256 is a common mistake."
+  },
+  {
+   "type": "mcq",
+   "q": "After Google sign-in, which claim do you use to find the user in your database?",
+   "options": [
+    "email",
+    "name",
+    "nonce",
+    "sub"
+   ],
+   "answer": 3,
+   "why": "`sub` is Google's stable user ID. Emails can change or be reassigned. Link by email only when `email_verified` is true."
+  },
+  {
+   "type": "tf",
+   "q": "With a 15-minute JWT access token, a role change takes effect on the next request.",
+   "answer": false,
+   "why": "The old token keeps the old role until it expires. With a session, the server reads the role from the database, so the change applies on the next request."
+  }
+ ],
+ "speak": [
+  {
+   "prompt": "Explain out loud, as if to an interviewer: what is the difference between authentication and authorization in a multi-tenant SaaS?",
+   "points": [
+    "Authentication: who are you; failure is 401",
+    "Authorization: what may you do; failure is 403",
+    "Tenant check: tenant_id from the session on every query",
+    "404 for another tenant's resource",
+    "All checks on the server, even if the UI hides the button"
+   ]
+  },
+  {
+   "prompt": "Explain out loud, as if to an interviewer: sessions or JWTs for a Next.js web app, and why?",
+   "points": [
+    "Sessions in an httpOnly, Secure, SameSite=Lax cookie",
+    "XSS cannot read the cookie",
+    "Revoke at once: delete the row; role change on next request",
+    "JWTs fit mobile, CLI, service-to-service",
+    "If JWT: 15-minute access token, rotating hashed refresh tokens"
+   ]
+  },
+  {
+   "prompt": "Explain out loud, as if to an interviewer: the OAuth 2.0 authorization code flow with PKCE for Sign in with Google.",
+   "points": [
+    "state, nonce, code_verifier in a signed httpOnly cookie",
+    "Redirect with code_challenge = base64url(sha256(verifier))",
+    "Check state at the callback; exchange code + verifier server to server",
+    "Verify id_token: signature via JWKS, iss, aud, exp, nonce, email_verified",
+    "Find user by sub, then create your own session"
+   ]
+  }
+ ]
+}

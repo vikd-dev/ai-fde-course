@@ -1,0 +1,275 @@
+{
+  "lesson": 9,
+  "title": "RAG End to End",
+  "audio": "Lesson nine is RAG, which means retrieval augmented generation. The model does not know LedgerLeaf's four hundred policy PDFs, and you cannot put all of them in every prompt. So for each question you do three things. You retrieve the few chunks of text that most likely hold the answer. You augment the prompt with those chunks, each with a number. Then the model generates an answer from only those chunks, and cites them by number. Your code then checks the citations and shows the sources. The pipeline has two halves. The offline half, called ingest, runs when documents change. It parses each PDF, cleans the text, splits it into chunks, embeds the chunks, and stores them in Postgres with pgvector. The online half runs for each question. It rewrites the query, embeds it, retrieves chunks with an access filter, builds the prompt, generates the answer, and validates the citations. Here are the ideas that matter most. First, most RAG bugs are not in the model. They are in parsing, chunking, and retrieval. If the right chunk does not reach the prompt, the best model cannot answer. Second, chunk by heading first, then by size. Start with five hundred to eight hundred tokens per chunk, with ten to twenty percent overlap. Add the document title and the section heading to each chunk before you embed it. Keep the page numbers, because citations need them. Third, rewrite messy questions with a cheap model such as Haiku. Retrieve with the rewritten query, but show the model the original question. Fourth, start with a top k of five to eight chunks. Retrieve twenty to thirty candidates, fuse or re-rank them, and keep the best. Measure recall at k to pick the smallest k that works. Fifth, never trust the model's citations. Extract every number in square brackets with a regex. Reject any number outside one to k. Retry once, then show a safe fallback. Sixth, a RAG system that always answers is dangerous in compliance work. Skip the model call when the best similarity is below a tuned threshold. Also ask the model to reply with the exact word NOT FOUND when the chunks do not hold the answer. Seventh, put access control in the retrieval SQL. Filter by tenant, by role, and by active documents. Once a restricted chunk is in the prompt, the model can leak it. And when a PDF changes, delete its old chunks and insert the new ones in one transaction. Here is the frontend picture. Ingest is like next build. Chunking is like code splitting. Retrieval is like route based loading: you load only the chunks this question needs. Citations are the footnotes in a docs site. In interviews, expect three questions. Walk me through your RAG pipeline. How do you choose chunk size. And how do you debug a wrong answer, one stage at a time, from the logs.",
+  "bites": [
+    {
+      "t": "RAG in three steps",
+      "body": "**Retrieve** the few chunks most likely to hold the answer. **Augment** the prompt with those chunks, numbered [1], [2], [3]. **Generate**: the model answers only from them and cites [n]. Your code then checks the citations.",
+      "analogy": "Like a server component: it fetches the data first, then renders. Here the model \"renders\" the answer."
+    },
+    {
+      "t": "Offline ingest, online query",
+      "body": "Ingest runs when documents change: parse, clean, chunk, embed, store. The query side runs per question: rewrite, embed, retrieve, prompt, generate, validate. Most RAG bugs live in parsing, chunking and retrieval, not in the model.",
+      "analogy": "Ingest is `next build`; the query path is the request handler that runs on every visit.",
+      "code": "PDF -> parse -> clean -> chunk\n    -> embed -> store (pgvector)\n\nquestion -> rewrite -> embed\n  -> retrieve -> prompt -> generate\n  -> validate citations -> answer",
+      "lang": "text"
+    },
+    {
+      "t": "Parse and clean PDFs",
+      "body": "A parser such as `unpdf` gives text per page, with noise: repeated headers and footers, words split by hyphens, extra blank lines, flat tables. Scanned PDFs have no text and need OCR. Remove repeated lines, join hyphenated words, and **keep the page number**.",
+      "analogy": "Like stripping the shared layout header from every page before you diff the page content."
+    },
+    {
+      "t": "Chunk by heading, then size",
+      "body": "Split at headings first, then split long sections by size and merge tiny ones. Start with 500–800 tokens and 10–20% overlap. 100-token chunks lose context; 3,000-token chunks make retrieval imprecise.",
+      "analogy": "Code splitting: small chunks that load on demand, split at natural boundaries like routes."
+    },
+    {
+      "t": "Add a context header",
+      "body": "Before you embed a chunk, add the document title and section heading. \"Refund Policy > 4.2 Timelines: Refunds are credited within 7 working days\" embeds much better than the sentence alone.",
+      "analogy": "Like a breadcrumb: \"Docs > Refunds > Timelines\" tells you where a page belongs.",
+      "code": "const text =\n  `${title} > ${heading}\\n${chunk}`;\nconst [vec] = await embed([text]);",
+      "lang": "ts"
+    },
+    {
+      "t": "Rewrite the query first",
+      "body": "Users type \"refnd tym 4 upi??\" or \"and for those?\". Use `claude-haiku-5-5` to rewrite this into one standalone search query, using the chat history. Keep codes like KYC-07 exactly. Retrieve with the rewritten query; generate with the original question.",
+      "analogy": "Like a search box that fixes typos before it calls the search API."
+    },
+    {
+      "t": "Choose top-k with data",
+      "body": "top-k is how many chunks go into the prompt. Too few and you miss the answer; too many adds cost and noise. Start with k = 5–8. Retrieve 20–30 candidates, fuse or re-rank, then keep the top k. Pick the smallest k with good recall@k.",
+      "analogy": "Like a page size in pagination: big enough to hold what the user needs, small enough to load fast."
+    },
+    {
+      "t": "Number chunks, ask for [n]",
+      "body": "Put each chunk in the prompt with a number and its source (title, page, section). Rules: answer only from the documents, add [n] after each sentence that uses one, and reply exactly `NOT_FOUND` when the answer is not there.",
+      "analogy": "Like footnotes or a \"Sources\" list on a docs site.",
+      "code": "[1] Source: Refund Policy v3 (p. 4)\nRefunds are credited within 7 days...\n\nQuestion: How long do UPI refunds take?\nIf not in the documents, reply\nexactly: NOT_FOUND",
+      "lang": "text"
+    },
+    {
+      "t": "Validate citations in code",
+      "body": "Extract every [n] with a regex. Each n must be between 1 and k. Each paragraph needs at least one citation. On failure, retry once with the problems listed, then show a fallback. Show only the cited sources.",
+      "analogy": "Like server-side Zod validation: never trust what the client (here, the model) sends.",
+      "code": "const re = /\\[(\\d+)\\]/g;\nfor (const m of answer.matchAll(re)) {\n  const n = Number(m[1]);\n  if (n < 1 || n > k) problems.push(n);\n}",
+      "lang": "ts"
+    },
+    {
+      "t": "Say \"not found\" on purpose",
+      "body": "Guard 1, before generation: if no chunks come back, or the best similarity is below a tuned threshold (for example 0.3), skip the LLM call. Guard 2, in generation: check for the exact `NOT_FOUND` reply and show a friendly message.",
+      "analogy": "Like an empty-state component: show \"No results\" instead of a made-up list."
+    },
+    {
+      "t": "Access control in the SQL",
+      "body": "Filter by tenant, role and `is_active` in the retrieval query. Roles come from the session, never from the request body. `&&` means the two arrays share at least one element. Never filter the answer later: a chunk in the prompt can leak.",
+      "analogy": "Like middleware that checks the role before the page loads, not after it renders.",
+      "code": "WHERE d.tenant_id = $2\n  AND d.is_active\n  AND d.allowed_roles && $3::text[]",
+      "lang": "sql"
+    },
+    {
+      "t": "Re-index when a PDF changes",
+      "body": "Store a SHA-256 `content_hash` per file and skip unchanged files. On change, delete old chunks and insert new ones in **one transaction**. Mark replaced documents `is_active = false` if auditors need history. Log every query so you can debug stage by stage.",
+      "analogy": "Like cache invalidation after a deploy: old chunks must not serve stale content."
+    }
+  ],
+  "drills": [
+    {
+      "type": "order",
+      "q": "Put the online RAG steps in order (one question).",
+      "items": [
+        "Rewrite the question with Haiku",
+        "Embed the rewritten query",
+        "Retrieve chunks with the access filter",
+        "Build the prompt with numbered chunks",
+        "Generate the answer with [n] citations",
+        "Validate the citations in code"
+      ],
+      "why": "You must search before you can build the prompt, and you can only check citations after the model answers."
+    },
+    {
+      "type": "mcq",
+      "q": "What does this print?",
+      "code": "const k = 6;\nconst ans = \"Refunds take 7 days [2][9].\";\nconst bad = [...ans.matchAll(/\\[(\\d+)\\]/g)]\n  .map((m) => Number(m[1]))\n  .filter((n) => n < 1 || n > k);\nconsole.log(bad);",
+      "lang": "ts",
+      "options": [
+        "[ 2, 9 ]",
+        "[]",
+        "[ 9 ]",
+        "[ 2 ]"
+      ],
+      "answer": 2,
+      "why": "Only 6 chunks were sent, so [9] is out of range and is a hallucinated citation. [2] is valid and is filtered out."
+    },
+    {
+      "type": "bug",
+      "q": "Tap the line with the bug.",
+      "code": "const { rows } = await pool.query(\n  `SELECT c.content, d.title\n   FROM doc_chunks c\n   JOIN documents d ON d.id = c.doc_id\n   WHERE d.tenant_id = $2\n     AND d.allowed_roles && $3::text[]\n   ORDER BY c.embedding <=> $1::vector\n   LIMIT 25`,\n  [vec, session.tenantId, req.body.roles],\n);",
+      "lang": "ts",
+      "answer": 9,
+      "why": "Roles come from the request body, so a user can claim \"compliance\". Take roles from the session: `session.roles`."
+    },
+    {
+      "type": "tf",
+      "q": "If retrieval returns restricted chunks, it is safe to remove the restricted facts from the model's answer afterwards.",
+      "answer": false,
+      "why": "Once a chunk is in the prompt, the model can quote or summarize it. Filter in the retrieval SQL, before the prompt is built."
+    },
+    {
+      "type": "blank",
+      "q": "Fill the blank.",
+      "code": "An overlap of ____ keeps a sentence that\ncrosses a chunk boundary in both chunks.",
+      "lang": "text",
+      "options": [
+        "1–2%",
+        "10–20%",
+        "40–50%"
+      ],
+      "answer": 1,
+      "why": "The lesson uses 10–20% (about 100 tokens on 600-token chunks). 1–2% is too little to hold a sentence; 40–50% doubles storage and duplicates results."
+    },
+    {
+      "type": "mcq",
+      "q": "You start a policy-document RAG system. Which chunk size do you try first?",
+      "options": [
+        "About 100 tokens",
+        "One whole PDF per chunk",
+        "About 3,000 tokens",
+        "About 500–800 tokens"
+      ],
+      "answer": 3,
+      "why": "500–800 tokens holds a full policy rule. 100 tokens loses context (\"this applies within 30 days\"), and 3,000 tokens makes retrieval imprecise."
+    },
+    {
+      "type": "bug",
+      "q": "Tap the line with the bug.",
+      "code": "async function ask(user: User, q: string) {\n  const rewritten = await rewriteQuery(q);\n  const chunks = await retrieve(user, q);\n  if (chunks.length === 0) return NOT_FOUND;\n  return generate(q, chunks);\n}",
+      "lang": "ts",
+      "answer": 3,
+      "why": "It retrieves with the raw question, so typos and follow-ups find the wrong chunks. Use `retrieve(user, rewritten)`. Generating with the original `q` is correct."
+    },
+    {
+      "type": "order",
+      "q": "Put the offline ingest steps in order.",
+      "items": [
+        "Parse the PDF text per page",
+        "Remove repeated headers and footers",
+        "Split into chunks by heading, then size",
+        "Add a title > heading header to each chunk",
+        "Embed the chunks with Voyage",
+        "Store chunks and vectors in pgvector"
+      ],
+      "why": "Each step needs the output of the one before it. The header goes on before embedding so the vector includes it."
+    },
+    {
+      "type": "mcq",
+      "q": "What does this print?",
+      "code": "function label(s: number, e: number) {\n  if (s === e) return `p. ${s}`;\n  return `pp. ${s}-${e}`;\n}\nconsole.log(label(4, 4), label(4, 6));",
+      "lang": "ts",
+      "options": [
+        "p. 4 pp. 4-6",
+        "pp. 4-4 pp. 4-6",
+        "p. 4 p. 6",
+        "p. 4 pp. 6-4"
+      ],
+      "answer": 0,
+      "why": "Same start and end page gives \"p. 4\". Different pages give a range \"pp. 4-6\"."
+    },
+    {
+      "type": "tf",
+      "q": "If the best similarity score is below your tuned threshold, you can skip the LLM call and return \"not found\".",
+      "answer": true,
+      "why": "This is guard 1. It saves the cost of the call and stops the model from filling the gap with general knowledge."
+    },
+    {
+      "type": "blank",
+      "q": "Fill the blank so the user sees chunks for any role they have.",
+      "code": "WHERE d.tenant_id = $2\n  AND d.allowed_roles ____ $3::text[]",
+      "lang": "sql",
+      "options": [
+        "=",
+        "@>",
+        "&&",
+        "LIKE"
+      ],
+      "answer": 2,
+      "why": "`&&` is true when the two arrays share at least one element. `@>` would need the document's roles to contain all the user's roles; `=` needs an exact match."
+    },
+    {
+      "type": "mcq",
+      "q": "An answer is half right. One policy rule is split across two chunks, and the second chunk has no heading. Which stage failed?",
+      "options": [
+        "Bad parsing",
+        "Bad chunking",
+        "Wrong retrieval",
+        "Stale answer"
+      ],
+      "answer": 1,
+      "why": "A rule cut in two is bad chunking. Fix it with heading-first splits, overlap, and context headers. Bad parsing means the text is missing from the parsed page."
+    },
+    {
+      "type": "bug",
+      "q": "Tap the line with the bug (re-index one changed PDF).",
+      "code": "const db = await pool.connect();\ntry {\n  await db.query(\"BEGIN\");\n  await db.query(\n    \"DELETE FROM doc_chunks WHERE doc_id=$1\",\n    [docId],\n  );\n  for (const c of chunks) await insert(db, c);\n  await db.query(\"ROLLBACK\");\n} finally {\n  db.release();\n}",
+      "lang": "ts",
+      "answer": 9,
+      "why": "On success the transaction must end with COMMIT. ROLLBACK throws away the new chunks every time. Use ROLLBACK only in the catch block."
+    },
+    {
+      "type": "mcq",
+      "q": "You sent 5 chunks. The answer cites [7]. What does your code do?",
+      "options": [
+        "Show the answer; the model knows best",
+        "Raise k to 7 and call again",
+        "Remove [7] and show the rest",
+        "Retry once with the problem listed, then show a fallback"
+      ],
+      "answer": 3,
+      "why": "[7] is a hallucinated citation. Retry once with the specific problem. If it fails again, return a flagged fallback, not a confident wrong answer."
+    },
+    {
+      "type": "mcq",
+      "q": "With k = 2, the answer is often in the third chunk. Which metric shows this?",
+      "options": [
+        "recall@k",
+        "Average latency",
+        "Output token count",
+        "Citation validity rate"
+      ],
+      "answer": 0,
+      "why": "recall@k measures how often the expected chunk is in the top k. Citations can still be valid even when the right chunk never reached the prompt."
+    }
+  ],
+  "speak": [
+    {
+      "prompt": "Explain to an interviewer: walk me through the RAG pipeline you built for DocuAsk.",
+      "points": [
+        "Ingest: parse per page, clean, chunk by heading then size",
+        "Context header and page metadata, embed, store in pgvector",
+        "Rewrite query, hybrid retrieval with tenant and role filter",
+        "Numbered chunks, [n] citations or NOT_FOUND",
+        "Validate citations in code and log every query"
+      ]
+    },
+    {
+      "prompt": "Explain to a LedgerLeaf compliance lead: how do you stop DocuAsk from showing restricted or made-up answers?",
+      "points": [
+        "Role and tenant filter in the retrieval SQL",
+        "Roles come from the login session",
+        "Similarity threshold and NOT_FOUND rule",
+        "Citations checked in code, fallback on failure"
+      ]
+    },
+    {
+      "prompt": "Explain to an interviewer: a user says DocuAsk gave a wrong answer. How do you debug it?",
+      "points": [
+        "Find the query in the logs: rewritten query, chunk IDs, scores",
+        "Check the parsed text, then the chunks",
+        "Check the rank of the right chunk and the filters",
+        "If the chunk was in the prompt, check generation and citations",
+        "Add the question to the eval set"
+      ]
+    }
+  ]
+}

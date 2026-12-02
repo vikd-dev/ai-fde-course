@@ -1,0 +1,271 @@
+{
+  "lesson": 12,
+  "title": "Evals",
+  "audio": "Lesson twelve is evals. An eval is a test suite for AI output. You run your AI feature on a fixed set of inputs, score each output, and get one number, for example eighty six percent correct. You run the same eval after every prompt change, model change, or code change. Unit tests check exact outputs. LLM output is fuzzy, because two different replies can both be correct. So evals use different scorers: some exact, some loose, and some that use another model as a judge. Without evals, you try three examples by hand and hope. With evals, you know. Customers trust numbers. Accuracy went from seventy eight to ninety one percent on eighty real questions wins a meeting. It feels better does not. Here are the ideas that matter most. First, build a test set of thirty to one hundred items. About fifty to seventy percent are real inputs from logs, twenty to thirty percent are edge cases such as Hinglish or two issues in one ticket, and ten to twenty percent are adversarial, such as prompt injection. A domain expert writes the expected outputs. Store the set as JSONL, tag each item, and report the score per tag, because an average can hide a total failure. Second, use the cheapest scorer that measures what you care about. Exact match, contains, regex, schema checks, and numeric tolerance are free. Use them for every field with a clear right answer. Third, measure retrieval on its own. Recall at k is the share of relevant chunks that appear in the top k. If two chunks are relevant and the top five has one of them, recall at five is one half. MRR, the mean reciprocal rank, takes one divided by the rank of the first relevant chunk, and averages it over all questions. Rank one scores one. Rank two scores one half. Rank four scores one quarter. Not found scores zero. Fourth, use an LLM judge only for fuzzy parts, such as tone and policy compliance. Give it binary yes or no criteria with a short reason, not a one to ten scale. Use a different and cheaper model, such as Haiku, to judge Opus. Run pairwise tests in both orders to cancel position bias. Calibrate the judge against thirty to fifty human labels. Fifth, track regressions in CI. Save each run as JSON, keep a baseline file in the repo, and fail the build if a scorer drops more than about two points. Sixth, add online evals: thumbs up and down, sampled judging of one to five percent of traffic, and every thumbs down becomes a candidate test item. Here is the frontend picture. An eval set is a test suite with fixtures. Regression tracking is Lighthouse CI, where the build fails if the score drops below the budget. In interviews, expect this: how do you measure retrieval quality separately from answer quality?",
+  "bites": [
+    {
+      "t": "What an eval is",
+      "body": "An eval runs your AI feature on a fixed set of inputs, scores each output, and gives one number, such as \"86% correct\". Run it after every prompt, model or code change.",
+      "analogy": "A test suite with fixtures: the JSONL file is your `__fixtures__` folder."
+    },
+    {
+      "t": "Numbers beat \"feels better\"",
+      "body": "Without evals you try 3 examples by hand and hope. A fix for one case can break five others. \"Accuracy went from 78% to 91% on 80 real LedgerLeaf questions\" wins a customer meeting.",
+      "analogy": "Like a Lighthouse score: \"feels faster\" is not a metric, a number is."
+    },
+    {
+      "t": "Mix of test items",
+      "body": "Start with 30–100 items. 50–70% real inputs from logs (personal data removed), 20–30% edge cases (Hinglish, two issues, wrong order ID), 10–20% adversarial (prompt injection). A domain expert labels the expected output.",
+      "analogy": "Like testing the happy path, the empty state, and the error state of a component."
+    },
+    {
+      "t": "JSONL, tags, per-tag scores",
+      "body": "Store one JSON object per line: easy to append and diff in Git. Tag each item `real`, `edge` or `adversarial`, and report the score per tag. 92% overall can hide 0% on adversarial items.",
+      "code": "const items = text\n  .split(\"\\n\")\n  .filter((l) => l.trim() !== \"\")\n  .map((l) => JSON.parse(l) as EvalItem);",
+      "lang": "ts"
+    },
+    {
+      "t": "Freeze the set, hold some out",
+      "body": "Do not tune the prompt on the full set and report the score on that same set. Keep a held-out split. With 30 items, one item is about 3 percentage points, so small changes can be noise.",
+      "analogy": "Like a test that only passes because you wrote it against the exact implementation."
+    },
+    {
+      "t": "Code scorers first",
+      "body": "Exact match, contains, regex, Zod schema and numeric tolerance are free and stable. Use them for every field with a clear right answer: category, order ID, amount. Use a judge only for fuzzy parts like tone.",
+      "analogy": "`toBe`, `toContain`, `toMatch` and `toBeCloseTo` in Jest.",
+      "code": "const pass = Math.abs(actual - expected)\n  <= tolerance;\nreturn { name, score: pass ? 1 : 0 };",
+      "lang": "ts"
+    },
+    {
+      "t": "Recall@k",
+      "body": "Recall@k = relevant chunks found in the top k ÷ all relevant chunks. If 2 chunks are relevant and the top 5 holds 1, recall@5 = 0.5. Measure retrieval apart from the answer, so you know if search or generation failed.",
+      "analogy": "Like checking if the right item appears on page 1 of search results.",
+      "code": "const topK = new Set(retrieved.slice(0, k));\nconst found = relevant\n  .filter((id) => topK.has(id)).length;\nreturn found / relevant.length;",
+      "lang": "ts"
+    },
+    {
+      "t": "MRR",
+      "body": "Find the rank of the **first** relevant chunk. Score = 1 / rank: rank 1 → 1.0, rank 2 → 0.5, rank 4 → 0.25, not found → 0. MRR is the average over all questions. It rewards putting the right chunk near the top.",
+      "analogy": "Like scoring a search box by how high the correct result sits in the list.",
+      "code": "const i = retrieved.findIndex((id) =>\n  relevant.has(id));\nreturn i === -1 ? 0 : 1 / (i + 1);",
+      "lang": "ts"
+    },
+    {
+      "t": "LLM-as-judge with a rubric",
+      "body": "A judge is a second model call with the input, the output and a rubric. Use **binary** criteria (\"States the refund amount? yes/no\"), a short reason, and structured output. Use a different, cheaper model: `claude-haiku-5-5` to judge `claude-opus-5-5`.",
+      "analogy": "Like visual regression with a human reviewer: a pixel diff cannot say \"good design\", a reviewer with a checklist can."
+    },
+    {
+      "t": "Judge bias and calibration",
+      "body": "Position bias: run each pair in both orders and count a win only when both agree. Verbosity bias: say \"length is not quality\". Calibrate: label 30–50 items by hand and fix the rubric until agreement is high (for example above 85%).",
+      "analogy": "Pairwise comparison is an A/B test: show two versions and ask which is better."
+    },
+    {
+      "t": "Regression gate in CI",
+      "body": "Save each run as JSON with timestamp, commit, model and per-item scores. Keep `baseline.json` in the repo. Fail the PR if a scorer drops more than about 2 points. Run 30–50 items on PRs that touch AI files, and the full set nightly.",
+      "analogy": "Lighthouse CI: the build fails if the score drops below the budget."
+    },
+    {
+      "t": "Online evals close the loop",
+      "body": "Collect thumbs up/down with the request ID. Watch implicit signals, such as heavy edits to a draft. Run the judge on 1–5% of production outputs daily. Review each thumbs-down and add it to the JSONL set.",
+      "analogy": "Real-user monitoring and the \"Was this helpful?\" button."
+    }
+  ],
+  "drills": [
+    {
+      "type": "mcq",
+      "q": "2 chunks are relevant for a question. The top 5 results hold 1 of them. What is recall@5?",
+      "options": [
+        "0.2",
+        "1.0",
+        "0.5",
+        "2"
+      ],
+      "answer": 2,
+      "why": "Recall@k = found ÷ all relevant = 1 ÷ 2 = 0.5. 0.2 is 1 ÷ 5, which divides by k instead of by the relevant count."
+    },
+    {
+      "type": "bug",
+      "q": "Tap the line with the bug.",
+      "code": "function recallAtK(\n  retrieved: string[],\n  relevant: string[],\n  k: number,\n): number {\n  const topK = new Set(retrieved.slice(0, k));\n  const found = relevant\n    .filter((id) => topK.has(id)).length;\n  return found / retrieved.length;\n}",
+      "lang": "ts",
+      "answer": 9,
+      "why": "Recall divides by the number of relevant chunks: `found / relevant.length`. Dividing by the retrieved count measures something else."
+    },
+    {
+      "type": "mcq",
+      "q": "What does this print?",
+      "code": "function rr(ids: string[], rel: string[]) {\n  const i = ids.findIndex((id) =>\n    rel.includes(id));\n  return i === -1 ? 0 : 1 / (i + 1);\n}\nconsole.log(rr([\"c7\", \"c2\", \"c9\"], [\"c2\"]));",
+      "lang": "ts",
+      "options": [
+        "0.5",
+        "2",
+        "0.33",
+        "1"
+      ],
+      "answer": 0,
+      "why": "c2 is at index 1, so rank 2, and 1 ÷ 2 = 0.5. 2 is the rank itself, not the reciprocal."
+    },
+    {
+      "type": "tf",
+      "q": "A 1–10 scale in the judge rubric gives more consistent grades than binary yes/no criteria.",
+      "answer": false,
+      "why": "The judge uses a 1–10 scale inconsistently: a 7 today can be an 8 tomorrow. Binary criteria with a short reason are more stable."
+    },
+    {
+      "type": "order",
+      "q": "Put the eval process in order.",
+      "items": [
+        "Build a test set of 30–100 items",
+        "Pick a scorer for each field",
+        "Run the feature on every item and score it",
+        "Save results and compare to the baseline",
+        "Fail CI if a score drops",
+        "Add thumbs-down cases to the test set"
+      ],
+      "why": "You need items before scorers, scores before a comparison, and production feedback grows the set after launch."
+    },
+    {
+      "type": "mcq",
+      "q": "Three questions. First relevant chunk at rank 1, rank 4, and not found. What is the MRR?",
+      "options": [
+        "0.75",
+        "About 0.42",
+        "0.5",
+        "About 0.33"
+      ],
+      "answer": 1,
+      "why": "Scores are 1, 0.25 and 0. The sum is 1.25, and 1.25 ÷ 3 ≈ 0.42. 0.75 forgets the not-found question."
+    },
+    {
+      "type": "bug",
+      "q": "Tap the line with the bug.",
+      "code": "function scoreOf(r: ItemResult, n: string) {\n  if (r.error) return null; // skip errors\n  const s = r.scores.find(\n    (x) => x.name === n);\n  return s ? s.score : null;\n}\n// null values are left out of the average",
+      "lang": "ts",
+      "answer": 2,
+      "why": "Skipped errors vanish from the average, so the score looks better. Count an error as 0 for every scorer: `return 0`."
+    },
+    {
+      "type": "blank",
+      "q": "Fill the blank.",
+      "code": "MRR: the first relevant chunk is at rank 4.\nThe score for this question is ____.",
+      "lang": "text",
+      "options": [
+        "4",
+        "0.25",
+        "0.75",
+        "0.4"
+      ],
+      "answer": 1,
+      "why": "Score = 1 ÷ rank = 1 ÷ 4 = 0.25. A higher rank number means a lower score."
+    },
+    {
+      "type": "mcq",
+      "q": "What does this print?",
+      "code": "function recall(\n  ret: string[], rel: string[], k: number,\n) {\n  const top = new Set(ret.slice(0, k));\n  const n = rel.filter((id) => top.has(id));\n  return n.length / rel.length;\n}\nconsole.log(\n  recall([\"c1\", \"c4\", \"c5\"], [\"c1\", \"c5\"], 2),\n);",
+      "lang": "ts",
+      "options": [
+        "1",
+        "0.67",
+        "0",
+        "0.5"
+      ],
+      "answer": 3,
+      "why": "With k = 2 the top set is c1 and c4. Only c1 is relevant there, so 1 ÷ 2 = 0.5. c5 is at rank 3, outside the top 2."
+    },
+    {
+      "type": "bug",
+      "q": "Tap the line with the bug. The feature under test uses Opus.",
+      "code": "// System under test\nconst SUT_MODEL = \"claude-opus-5-5\";\n// Judge\nconst JUDGE_MODEL = \"claude-opus-5-5\";\nconst Verdict = z.object({\n  follows_policy: z.boolean(),\n  reason: z.string(),\n});",
+      "lang": "ts",
+      "answer": 4,
+      "why": "A judge can prefer its own model's style, which inflates the score. Use a different, cheaper model, such as `claude-haiku-5-5`."
+    },
+    {
+      "type": "mcq",
+      "q": "Which scorer do you use to check \"is the category `refund`\"?",
+      "options": [
+        "Exact match",
+        "LLM-as-judge",
+        "Pairwise comparison",
+        "MRR"
+      ],
+      "answer": 0,
+      "why": "The category has one right answer, so exact match is free and stable. A judge costs money, is slower, and can be wrong."
+    },
+    {
+      "type": "tf",
+      "q": "With 30 items, one item is about 3 percentage points, so a 2-point change can be noise.",
+      "answer": true,
+      "why": "1 ÷ 30 ≈ 3.3%. Use 100 items for a more stable score, and do not trust very small differences on a small set."
+    },
+    {
+      "type": "blank",
+      "q": "Fill the blank.",
+      "code": "Pairwise judge: run each pair twice with the\norder ____, and count a win only if both\nruns agree.",
+      "lang": "text",
+      "options": [
+        "unchanged",
+        "swapped",
+        "random"
+      ],
+      "answer": 1,
+      "why": "Swapping A and B cancels position bias. If the two orders disagree, count a tie."
+    },
+    {
+      "type": "order",
+      "q": "Put the CI regression steps in order.",
+      "items": [
+        "Keep baseline.json with accepted scores",
+        "A PR changes a prompt or AI code",
+        "CI runs the 30–50 item eval",
+        "Compare each scorer to the baseline",
+        "Fail if a scorer drops over 2 points",
+        "Update baseline.json in the PR if it improved"
+      ],
+      "why": "The baseline must exist before the PR. The gate compares new scores with it, and an intended improvement updates it in the same PR."
+    },
+    {
+      "type": "mcq",
+      "q": "Overall score is 92%, but adversarial items score 0%. What should the report show to catch this?",
+      "options": [
+        "Only the overall average",
+        "The best item",
+        "Total token cost",
+        "Scores per scorer and per tag, plus failing items"
+      ],
+      "answer": 3,
+      "why": "An average hides a total failure on a small group. Per-tag scores and a list of failing items with reasons make it visible."
+    }
+  ],
+  "speak": [
+    {
+      "prompt": "Explain to an interviewer: how do you evaluate an LLM feature whose output is free text?",
+      "points": [
+        "Split into code-checkable and fuzzy parts",
+        "Exact, regex, numeric scorers for fields",
+        "LLM judge with binary rubric for tone and policy",
+        "30–100 items: real, edge, adversarial",
+        "Report per scorer and per tag, save every run"
+      ]
+    },
+    {
+      "prompt": "Explain to an interviewer: how do you measure retrieval quality separately from answer quality?",
+      "points": [
+        "Store relevant chunk IDs per question",
+        "Recall@k: share of relevant chunks in top k",
+        "MRR: average of 1 / rank of first relevant chunk",
+        "Tells you if search or generation failed"
+      ]
+    },
+    {
+      "prompt": "Explain to a customer's engineering lead: what are the pitfalls of LLM-as-judge, and how do you trust it?",
+      "points": [
+        "Position bias: run both orders",
+        "Verbosity bias: length is not quality",
+        "Different, cheaper judge model",
+        "Calibrate against 30–50 human labels"
+      ]
+    }
+  ]
+}

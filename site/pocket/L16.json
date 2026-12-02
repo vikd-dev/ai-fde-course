@@ -1,0 +1,260 @@
+{
+  "lesson": 16,
+  "title": "Customer Skills",
+  "audio": "This lesson is about customer skills. A Forward Deployed Engineer is half engineer and half consultant. You write code for one customer, with that customer in the room. Many FDE projects fail for customer reasons, not code reasons. The team built the wrong thing. The scope grew every week. The customer expected one hundred percent accuracy. An incident was handled with silence. First idea. In a discovery call, understand the problem before you propose anything. Ask questions in six groups: business, users, data, systems, security, and success metrics. Talk thirty percent of the time and listen seventy percent. Repeat back what you heard. Do not propose a solution in the first thirty minutes. Second idea. Write a scope document. The pilot has one user group, one main workflow, and one data source. Read only comes before write. The out of scope section is the most useful part, because anything not written down causes arguments later. Write assumptions, like the PDFs have a text layer. Put each can you also request on a phase two list with a date. Third idea. Every success metric needs a number, a method, and a date. Agents find answers faster is a bad metric. Median time to answer drops from twelve minutes to under three, measured with ten agents in week six, is a good one. Fourth idea. Set accuracy expectations with numbers. Never say it is one hundred percent accurate. Say how often it is right on the customer's own test questions, how often it says I could not find this, and how often it is wrong. Compare with today, not with perfection. Fifth idea. Handle escalations with a fixed pattern. Stay calm, acknowledge the impact, state the facts, give a plan, give a time, and follow up before that time. Do not blame the model or the customer's data. Sixth idea. Push back without a flat no. Say yes and here is the trade off, or not now, phase two, or give two options with their costs. If a request is unsafe, say no, explain why, and offer a safer option. Never promise roadmap features. That belongs to the product team. Seventh idea. Send a recap within twenty four hours, with decisions, action items with owners and dates, open questions, and risks. In India this is often called the M o M, the minutes of meeting. Always write the time zone, like four pm I S T. Here is the frontend analogy. A discovery call is requirement grooming before you build a feature. A scope document is a signed off Figma spec, so can you also add becomes a new ticket. A recap email is a good PR description: what changed, why, what is next, and who must review. Interviewers ask: how do you run a discovery call, what do you say when a customer asks for one hundred percent accuracy, and how do you handle an angry customer after a wrong answer.",
+  "bites": [
+    {
+      "t": "Projects fail for people reasons",
+      "body": "Many FDE projects fail because nobody asked the right questions, the scope kept growing, the customer expected 100% accuracy, or an incident met silence. Customer skills are repeatable habits.",
+      "analogy": "Like code review: a fixed habit that catches problems early, not a talent."
+    },
+    {
+      "t": "Discovery: listen first",
+      "body": "Goal: understand the problem, people, data, and success measure before you propose anything. Talk 30%, listen 70%. Ask for the last real example and a screen share. Repeat back what you heard.",
+      "analogy": "Requirement grooming with the PM and designer before you build a feature."
+    },
+    {
+      "t": "Six question groups",
+      "body": "Business, users, data, systems, security, success metrics. Strong ones: \"Why is this a priority **now**?\" \"Who decides after the pilot?\" \"Can we get 50 documents and 100 real questions this week?\"",
+      "analogy": "Like a checklist of props and states before you build a component: data, loading, error, permissions."
+    },
+    {
+      "t": "No solution in 30 minutes",
+      "body": "An early solution stops the customer from explaining. Keep your idea in the \"internal only\" section of the discovery note. Stay silent 3 seconds after an answer. Ask \"What else?\"",
+      "analogy": "Like reading the full bug report before you open the editor."
+    },
+    {
+      "t": "MVP vs phase 2",
+      "body": "The pilot has one user group, one workflow, one data source. Read-only before write. Real data and real users. Put each \"can you also...\" on a phase 2 list with a date. Do not just say no.",
+      "analogy": "Shipping the core flow behind a feature flag, with nice-to-haves later."
+    },
+    {
+      "t": "Out of scope and assumptions",
+      "body": "**Out of scope** is the most useful section: unwritten items become \"we assumed it was included\". **Assumptions** protect both sides: \"PDFs have a text layer.\" When one breaks, point to it calmly.",
+      "analogy": "A Figma spec everyone signed off, so \"can you also add...\" becomes a new ticket."
+    },
+    {
+      "t": "Metrics: number, method, date",
+      "body": "Bad: \"Agents find answers faster.\" Good: \"Median time to answer drops from 12 minutes to under 3, measured with 10 agents on 50 real questions in week 6.\"",
+      "analogy": "Core Web Vitals targets agreed before launch, not after."
+    },
+    {
+      "t": "Accuracy with numbers",
+      "body": "Never say \"100% accurate\" or \"it does not hallucinate\". Say: \"On your 200 questions: 88% correct with a valid citation, 7% 'could not find', 5% wrong.\" Compare with today's error rate.",
+      "analogy": "Telling the PM which browsers are supported before the demo, not after a bug report."
+    },
+    {
+      "t": "Escalation pattern",
+      "body": "Stay calm, acknowledge, facts, plan, timeline, follow-up. Say what you know and what you do not know yet. Give a time and send the update **before** it, even if it says \"still investigating\".",
+      "analogy": "A checkout-page incident: acknowledge, fix, write the postmortem.",
+      "code": "I understand. A wrong answer to your\nCEO is serious, and I am sorry.\nI will call you back by 1 pm IST.",
+      "lang": "text"
+    },
+    {
+      "t": "Saying no without a flat no",
+      "body": "Patterns: \"Yes, and here is the trade-off.\" \"Not now; phase 2.\" Options with costs. \"No, here is why, here is a safer option.\" \"Let me check.\" Never promise roadmap features.",
+      "analogy": "\"This animation drops us below 60 fps on low-end phones; here are two options.\""
+    },
+    {
+      "t": "Recap within 24 hours",
+      "body": "The recap (MoM) is the official memory. It has decisions, status, action items with owner and date, open questions, risks, and the next meeting with a time zone. Ask for corrections by a date.",
+      "analogy": "A good PR description: what changed, why, what is next, who must review.",
+      "code": "Action items:\n- Priya: share 50 sample PDFs\n  (Mon 16 Nov)\nNext meeting: Wed 23 Dec,\n4:00-4:30 pm IST",
+      "lang": "text"
+    },
+    {
+      "t": "Demos and Indian context",
+      "body": "Demo on their data, with 3 to 5 tested questions, including one \"could not find\". End with a next step. In India, write IST in every invite, confirm \"yes\" in writing, and plan around 31 March and festivals.",
+      "analogy": "A sprint demo with a prepared staging environment and a backup recording."
+    }
+  ],
+  "drills": [
+    {
+      "type": "mcq",
+      "q": "A customer asks: \"Can you guarantee 100% accuracy?\" What do you say?",
+      "options": [
+        "\"Yes, the model understands your policies.\"",
+        "\"No system is 100% accurate. Let us measure it on your own test questions and agree a target before go-live.\"",
+        "\"Accuracy is the model provider's problem, not ours.\"",
+        "\"It does not hallucinate because we use RAG.\""
+      ],
+      "answer": 1,
+      "why": "Share measured accuracy on their data and agree a target in writing. Promising 100% or \"no hallucinations\" breaks trust at the first wrong answer."
+    },
+    {
+      "type": "order",
+      "q": "Put the 60-minute discovery call agenda in order.",
+      "items": [
+        "Introductions, roles, goal of the call",
+        "Confirm what we know; ask why now",
+        "Discovery questions: business, users, data",
+        "Security, compliance, success metrics",
+        "Summarize what you heard",
+        "Next steps, owners, dates"
+      ],
+      "why": "The AE opens and closes. The FDE asks questions first and summarizes only near the end, so the customer explains before you propose anything."
+    },
+    {
+      "type": "bug",
+      "q": "Tap the line that should not be in this recap.",
+      "code": "Hi Priya, Arjun, Sneha,\n\nDecisions:\n- Pilot stays English-only.\n- Hindi answers move to phase 2.\n\nStatus:\n- Eval score 86% (target 85%).\n- The bot is now 100% accurate.\n\nNext meeting: Wed 23 Dec, 4 pm IST.",
+      "lang": "text",
+      "answer": 9,
+      "why": "Never claim 100% accuracy. Report the measured numbers: correct, \"not found\", and wrong rates."
+    },
+    {
+      "type": "tf",
+      "q": "In a discovery call, you should propose your solution in the first 10 minutes to show expertise.",
+      "answer": false,
+      "why": "An early solution stops the customer from explaining, and you miss the real problem and constraints. Ask questions for 30 minutes first."
+    },
+    {
+      "type": "mcq",
+      "q": "The CCO calls: \"Your bot gave our CEO a wrong answer.\" What is your first sentence?",
+      "options": [
+        "\"The model sometimes hallucinates. That is normal.\"",
+        "\"Your old PDFs were in the index, so it is a data problem.\"",
+        "\"I will look at it next week.\"",
+        "\"I understand. A wrong answer to your CEO is serious, and I am sorry this happened.\""
+      ],
+      "answer": 3,
+      "why": "Acknowledge the impact first. Blaming the model or the customer's data sounds like an excuse, even when it is part of the cause."
+    },
+    {
+      "type": "blank",
+      "q": "Fill the blank in the escalation pattern.",
+      "code": "Stay calm -> acknowledge -> ____\n-> plan -> timeline -> follow-up",
+      "lang": "text",
+      "options": [
+        "facts",
+        "blame",
+        "discount offer",
+        "root cause guess"
+      ],
+      "answer": 0,
+      "why": "After you acknowledge, state what you know and what you do not know yet. Do not guess the root cause."
+    },
+    {
+      "type": "bug",
+      "q": "Tap the action item that breaks the recap rules.",
+      "code": "Action items:\n- Karthik - send NDA and DPA - Wed 11 Nov\n- Sneha - send security questionnaire\n  - Thu 12 Nov\n- Someone - share sample PDFs - soon\n- Vikas - send draft scope - Wed 18 Nov",
+      "lang": "text",
+      "answer": 5,
+      "why": "Every action item needs a named owner and a date. \"Someone\" and \"soon\" mean nobody does it."
+    },
+    {
+      "type": "mcq",
+      "q": "Which success metric is written correctly?",
+      "options": [
+        "\"Agents find answers faster.\"",
+        "\"The assistant is more accurate than before.\"",
+        "\"Median time to answer drops from 12 to under 3 minutes, with 10 agents on 50 real questions, in week 6.\"",
+        "\"Users are happy with the tool.\""
+      ],
+      "answer": 2,
+      "why": "A metric needs a number, a method, and a date. Without them, the go/no-go meeting becomes an opinion fight."
+    },
+    {
+      "type": "tf",
+      "q": "The \"out of scope\" section is one of the most useful parts of a scope document.",
+      "answer": true,
+      "why": "Items not written in either list become \"we assumed this was included\", and the pilot never ends."
+    },
+    {
+      "type": "mcq",
+      "q": "The customer wants automatic refunds with no human in the pilot. What do you say?",
+      "options": [
+        "\"Yes, we can do that this week.\"",
+        "\"No.\" and move to the next topic",
+        "\"We should not, because one injected ticket could move money. The bot can prepare the refund and a supervisor approves with one click.\"",
+        "\"Our product team will build that next quarter.\""
+      ],
+      "answer": 2,
+      "why": "For an unsafe request, say no, explain why, and offer an alternative. A flat no hurts the relationship, and a roadmap promise is not yours to make."
+    },
+    {
+      "type": "order",
+      "q": "Put the escalation follow-up email sections in order.",
+      "items": [
+        "Summary of what happened",
+        "Timeline of events with times",
+        "What we did today",
+        "What we change this week",
+        "What we need from you",
+        "Next update time"
+      ],
+      "why": "The reader gets the summary first, then facts, then actions. The email ends with a promised time for the next update."
+    },
+    {
+      "type": "bug",
+      "q": "Tap the line that will cause confusion for a global team.",
+      "code": "Subject: DocuAsk week 3 recap, 16 Dec\n\nDecisions:\n- Answers show the policy effective date.\n\nOpen questions:\n- Keep redacted logs 30 days? - Arjun\n  - Fri 18 Dec\n\nNext meeting: Wed 23 Dec, 4:00 pm.",
+      "lang": "text",
+      "answer": 10,
+      "why": "The meeting time has no time zone. Write \"4:00 pm IST\", and for global teams add the other zone."
+    },
+    {
+      "type": "blank",
+      "q": "Fill the blank. The customer asks for a feature that is not on the roadmap.",
+      "code": "\"I do not want to promise that without\nchecking with our ____ team.\nI will reply by Friday.\"",
+      "lang": "text",
+      "options": [
+        "product",
+        "sales",
+        "legal"
+      ],
+      "answer": 0,
+      "why": "The product team owns the roadmap. Never promise a roadmap date to a customer; check and reply by a date."
+    },
+    {
+      "type": "mcq",
+      "q": "In a meeting, the junior analyst answers every data question. What does this tell you?",
+      "options": [
+        "The data is clean",
+        "The data owner may not be in the room",
+        "The project is approved",
+        "You should skip data questions"
+      ],
+      "answer": 1,
+      "why": "Notice who answers. Ask who owns the data and who else must agree, and map the decider, budget owner, security, and data owner."
+    },
+    {
+      "type": "tf",
+      "q": "In a hierarchical organization, a \"yes\" in a meeting is a final decision, so you do not need to confirm it.",
+      "answer": false,
+      "why": "\"Yes\" can mean \"I heard you\", and the decision may need approval higher up. Confirm in writing and ask who else must approve."
+    }
+  ],
+  "speak": [
+    {
+      "prompt": "Explain to an interviewer how you run a discovery call with a new enterprise customer.",
+      "points": [
+        "Align with the AE before the call",
+        "Send the agenda one day before",
+        "Listen 70%; six question groups",
+        "Ask for examples and a screen share",
+        "Repeat back, next steps, recap within 24 hours"
+      ]
+    },
+    {
+      "prompt": "A customer asks you to guarantee 100% accuracy. Answer them out loud.",
+      "points": [
+        "No LLM system is 100% accurate",
+        "Build a test set with their experts",
+        "Agree a target before go-live",
+        "\"Could not find\" is safer than wrong",
+        "Citations, human review, compare with today"
+      ]
+    },
+    {
+      "prompt": "Your bot gave the customer's CEO a wrong answer. Talk to the angry Chief Compliance Officer.",
+      "points": [
+        "Acknowledge the impact and apologize",
+        "Ask for the question and time",
+        "State the plan: find, remove, check others",
+        "Give a call-back time and keep it",
+        "Written summary and a new test case"
+      ]
+    }
+  ]
+}

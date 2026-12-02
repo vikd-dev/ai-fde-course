@@ -1,0 +1,270 @@
+{
+ "lesson": 7,
+ "title": "Tool / Function Calling",
+ "audio": "This lesson is about tool calling, also called function calling. An LLM can only read text and write text. It cannot look up an order in your database or call your shipping API. Tools fix this. You give the model a list of tools. Each tool has a name, a description, and a JSON schema for its input. When the model needs data, it does not answer the user. It returns a tool use block that says: please run this tool with this input. First idea. The model never runs the tool. Your code runs it. The model only asks, and your code decides. Your code validates the input, checks permissions, and can refuse. Second idea. Tool calling is a loop. You send the user message and the tool list. The model replies with stop reason tool use. You push the full assistant content into history, run each tool, and send all results back in one user message. You repeat until the stop reason is end turn. Third idea. Every tool use block needs exactly one tool result block with the same ID. If you keep only the text of the assistant reply, the tool use blocks disappear, and the next request fails with a four hundred error. If the model asks for two tools at once, send both results together in one user message, not in two messages. Fourth idea. Tools fail. Do not throw and crash the loop. Return a tool result with is error set to true, and a message that says what went wrong and what to do next. The model reads it and recovers. Fifth idea. The description is the most important field. Write three to six sentences: what the tool does, when to use it, the input format, what it returns, and whether it has side effects. Sixth idea. On Claude Opus five point five, forcing a tool with tool choice any or tool returns a four hundred error. Use tool choice auto and a clear rule in the system prompt. Seventh idea. Never trust the tool input. Strict mode helps the shape, but you still validate with Zod and check business rules, like the refund amount is not more than the order total. The customer identity comes from the session, never from the model. Read-only tools can run in parallel. Side-effect tools run one at a time, use idempotency keys, and create a pending request that a human approves. Finally, set a maximum number of loop iterations, for example eight, so a confused model cannot loop forever and burn money. Here is the frontend analogy. A tool is like an event handler that the model triggers. You never trust form input in the browser, and you never trust tool input either. In interviews, expect: who runs the tool, how do you handle a failing tool, and how do you make a refund tool safe.",
+ "bites": [
+  {
+   "t": "The model asks, your code runs",
+   "body": "An LLM only reads and writes text. With tools, it returns a `tool_use` block: \"run `get_order_status` with this input\". **Your code** runs the tool and sends back a `tool_result`. The model never runs anything.",
+   "analogy": "A tool is an event handler the model triggers, like `<button onClick={handleRefund}>`; React calls the handler, not the user."
+  },
+  {
+   "t": "Four parts of a tool",
+   "body": "`name` (snake_case verb), `description` (when and how to use it), `input_schema` (JSON Schema), and `strict: true` with `additionalProperties: false` so the input matches the schema.",
+   "analogy": "Like a TypeScript function signature plus a JSDoc comment. The model reads the JSDoc to decide when to call it.",
+   "code": "strict: true,\ninput_schema: {\n  type: \"object\",\n  properties: {\n    order_id: { type: \"string\" } },\n  required: [\"order_id\"],\n  additionalProperties: false,\n},",
+   "lang": "ts"
+  },
+  {
+   "t": "Descriptions decide the call",
+   "body": "Write 3 to 6 sentences: what it does, when to use it and when not, input format (\"KK-12345\"), what it returns, and side effects (\"Read-only\"). \"Gets order.\" leads to wrong tools and invented IDs.",
+   "analogy": "A bad JSDoc gives bad calls from teammates. A bad description gives bad calls from the model."
+  },
+  {
+   "t": "The tool loop",
+   "body": "Send the message and tools. If `stop_reason` is `tool_use`, run the tools and send the results. Repeat until `end_turn`.",
+   "code": "const res = await client.messages.create({\n  model: MODEL, max_tokens: 16000,\n  system: SYSTEM, tools, messages,\n});\nmessages.push(\n  { role: \"assistant\", content: res.content },\n);\nif (res.stop_reason !== \"tool_use\") break;",
+   "lang": "ts"
+  },
+  {
+   "t": "Keep the full assistant content",
+   "body": "Push `res.content` as it is. If you keep only the text, the `tool_use` blocks disappear. The next request has a `tool_result` with no matching `tool_use`, and the API returns **400**.",
+   "analogy": "Like `setState` with only one field when the reducer expects the full object: the next render breaks."
+  },
+  {
+   "t": "One tool_result per tool_use",
+   "body": "Every `tool_use` gets exactly one `tool_result` with the same `tool_use_id`. The results go in a `user` message right after the assistant message that asked for them.",
+   "code": "{\n  type: \"tool_result\",\n  tool_use_id: block.id,\n  content: JSON.stringify(result),\n}",
+   "lang": "ts"
+  },
+  {
+   "t": "Parallel calls, one reply",
+   "body": "The model can ask for two tools in one turn. Run them (in parallel if read-only), then send **all** results in **one** user message. To turn parallel calls off, use `disable_parallel_tool_use: true` in `tool_choice`.",
+   "analogy": "Like `Promise.all` on two fetches followed by one `setState`, not two half-updates."
+  },
+  {
+   "t": "Errors with is_error",
+   "body": "Do not throw and crash the loop. Return a `tool_result` with `is_error: true` and a message for the model: what went wrong and what to do next. The model then asks the user or retries with fixed input.",
+   "analogy": "Like a form that shows \"Order not found, check the ID\" instead of a white screen.",
+   "code": "return {\n  type: \"tool_result\",\n  tool_use_id: block.id,\n  content: \"Order KK-99999 not found. \" +\n    \"Ask the customer to check the ID.\",\n  is_error: true,\n};",
+   "lang": "ts"
+  },
+  {
+   "t": "tool_choice on Opus 5.5",
+   "body": "`{ type: \"auto\" }` works and is the default. `{ type: \"any\" }` and `{ type: \"tool\" }` return **HTTP 400** on `claude-opus-5-5`. To make the model use a tool, write a rule in the system prompt. For a typed object only, use structured output."
+  },
+  {
+   "t": "Never trust tool input",
+   "body": "`strict: true` fixes the shape, not business rules. Parse every input with Zod, then check rules in code: the order belongs to this customer, the amount is not more than the order total. Identity comes from the session, never from the tool schema.",
+   "analogy": "You never trust form input in the browser. `tool_use.input` is form input from the model."
+  },
+  {
+   "t": "Read-only vs side-effect tools",
+   "body": "Read-only tools (`get_order_status`) are safe to run in parallel and retry. Side-effect tools (`create_refund_request`) run one at a time, use an idempotency key, are logged, and create a **pending request** that a human approves.",
+   "analogy": "Like GET vs POST: you can repeat a GET, but a double POST can charge a card twice."
+  },
+  {
+   "t": "Max iterations guard",
+   "body": "A loop with no limit can call the same tool again and again, and each call costs money. Set `MAX_ITERATIONS` (for example 8). At the limit, return a safe message and log the event. Keep 5 to 15 focused tools and small tool results.",
+   "analogy": "Like guarding a `useEffect` that sets state, so it cannot re-render forever."
+  }
+ ],
+ "drills": [
+  {
+   "type": "order",
+   "q": "Put the tool-use loop in order.",
+   "items": [
+    "Send the user message and the tool list",
+    "Model replies with stop_reason tool_use",
+    "Push the full assistant content to history",
+    "Run each tool_use block in your code",
+    "Send all tool_result blocks in one user message",
+    "Repeat until stop_reason is end_turn"
+   ],
+   "why": "The assistant turn with its `tool_use` blocks must be in history before the `tool_result` blocks that answer it."
+  },
+  {
+   "type": "tf",
+   "q": "The model runs the tool on Anthropic's servers and returns the result to you.",
+   "answer": false,
+   "why": "The model only asks with a `tool_use` block. Your code runs the tool, which is how you keep control of side effects."
+  },
+  {
+   "type": "bug",
+   "q": "Tap the line with the bug in the tool_result code.",
+   "code": "type TR = Anthropic.ToolResultBlockParam;\nconst results: TR[] = [];\nfor (const b of toolUses) {\n  const out = await runHandler(b);\n  results.push({\n    type: \"tool_result\",\n    tool_use_id: b.name,\n    content: JSON.stringify(out),\n  });\n}\nmessages.push(\n  { role: \"user\", content: results });",
+   "lang": "ts",
+   "answer": 7,
+   "why": "`tool_use_id` must be the block's `id` (like `toolu_01A`), not its name. Use `b.id`; two calls to the same tool have the same name."
+  },
+  {
+   "type": "mcq",
+   "q": "The assistant content is this. What is `res.stop_reason`?",
+   "code": "[\n  { \"type\": \"text\", \"text\": \"I will check.\" },\n  { \"type\": \"tool_use\", \"id\": \"toolu_01A\",\n    \"name\": \"get_order_status\",\n    \"input\": { \"order_id\": \"KK-10231\" } }\n]",
+   "lang": "json",
+   "options": [
+    "end_turn",
+    "tool_use",
+    "max_tokens",
+    "stop_sequence"
+   ],
+   "answer": 1,
+   "why": "The model stopped to ask for a tool. Your loop runs it and sends a `tool_result`; `end_turn` comes only with the final answer."
+  },
+  {
+   "type": "blank",
+   "q": "Fill the blank so the model knows the tool failed.",
+   "code": "return {\n  type: \"tool_result\",\n  tool_use_id: block.id,\n  content: \"Order not found. Ask for the ID.\",\n  ____: true,\n};",
+   "lang": "ts",
+   "options": [
+    "error",
+    "failed",
+    "is_error"
+   ],
+   "answer": 2,
+   "why": "The field is `is_error`. The model reads the message and recovers instead of the loop crashing."
+  },
+  {
+   "type": "mcq",
+   "q": "Your second request returns 400: a `tool_result` has no matching `tool_use`. What did your code most likely do?",
+   "options": [
+    "It sent tool_choice auto",
+    "It ran the tools in parallel",
+    "It returned is_error true",
+    "It pushed only the text of the assistant reply"
+   ],
+   "answer": 3,
+   "why": "Keeping only the text drops the `tool_use` blocks. Push `{ role: \"assistant\", content: res.content }` with the full content."
+  },
+  {
+   "type": "bug",
+   "q": "Tap the line that lets the model act for another customer.",
+   "code": "const RefundInput = z.object({\n  order_id: OrderId,\n  customer_email: z.string().email(),\n  amount_inr: z.number().int().positive(),\n  reason: z.string().min(3).max(300),\n});",
+   "lang": "ts",
+   "answer": 3,
+   "why": "Identity must come from the session (cookie, JWT), not from the model's input. Remove `customer_email` from the schema."
+  },
+  {
+   "type": "mcq",
+   "q": "\"Compare orders KK-10231 and KK-10232\" returns two `tool_use` blocks. What do you send back?",
+   "options": [
+    "Two user messages, one tool_result each",
+    "One user message with two tool_result blocks",
+    "One user message with the first result only",
+    "A text message that summarizes both results"
+   ],
+   "answer": 1,
+   "why": "All results for one assistant turn go in the next user message. Split messages break the pattern and can cause errors."
+  },
+  {
+   "type": "tf",
+   "q": "Read-only tools can run with `Promise.all`, but side-effect tools should run one at a time.",
+   "answer": true,
+   "why": "Reads are safe to run in parallel and retry. Two parallel side-effect calls, like `cancel_order`, can race and leave bad state."
+  },
+  {
+   "type": "mcq",
+   "q": "What does the API return for this call?",
+   "code": "await client.messages.create({\n  model: \"claude-opus-5-5\",\n  max_tokens: 16000,\n  tools,\n  tool_choice: { type: \"any\" },\n  messages,\n});",
+   "lang": "ts",
+   "options": [
+    "HTTP 400 error",
+    "A forced call to some tool",
+    "A call to the first tool in the list",
+    "A text answer with no tools"
+   ],
+   "answer": 0,
+   "why": "On `claude-opus-5-5`, `any` and `tool` return 400. Use `auto` with a system prompt rule like \"Always call get_order_status before you answer about an order\"."
+  },
+  {
+   "type": "bug",
+   "q": "Tap the line that can make this loop cost money forever.",
+   "code": "while (true) {\n  const res = await callModel(messages);\n  messages.push({ role: \"assistant\",\n    content: res.content });\n  if (res.stop_reason !== \"tool_use\")\n    return textOf(res);\n  const results = await runAllTools(\n    toolUsesOf(res));\n  messages.push({ role: \"user\",\n    content: results });\n}",
+   "lang": "ts",
+   "answer": 1,
+   "why": "There is no max iterations guard. Use `for (let i = 0; i < MAX_ITERATIONS; i++)`, then return a safe message and log the event."
+  },
+  {
+   "type": "blank",
+   "q": "Fill the blank to turn off parallel tool calls.",
+   "code": "tool_choice: {\n  type: \"auto\",\n  ____: true,\n},",
+   "lang": "ts",
+   "options": [
+    "disable_parallel_tool_use",
+    "sequential",
+    "parallel"
+   ],
+   "answer": 0,
+   "why": "`disable_parallel_tool_use: true` inside `tool_choice` makes the model ask for at most one tool per turn."
+  },
+  {
+   "type": "mcq",
+   "q": "The model sends `amount_inr: 999999` for a Rs 499 order. The tool has `strict: true`. What stops the refund?",
+   "options": [
+    "strict: true rejects large numbers",
+    "The model never sends wrong amounts",
+    "Your business-rule check in code",
+    "tool_choice auto"
+   ],
+   "answer": 2,
+   "why": "`strict` only fixes the shape; 999999 is a valid integer. Your handler checks that the amount is not more than the order total."
+  },
+  {
+   "type": "order",
+   "q": "Put the create_refund_request handler steps in order.",
+   "items": [
+    "Parse the input with Zod",
+    "Check the order belongs to the session customer",
+    "Check the order is delivered",
+    "Check the amount is not more than the total",
+    "Return the existing request if one exists",
+    "Create a request with status pending_approval"
+   ],
+   "why": "Validate shape, then ownership, then business rules, then idempotency, and only then write. The write is a request that a human approves."
+  },
+  {
+   "type": "mcq",
+   "q": "Which description is best for `get_order_status`?",
+   "options": [
+    "Gets order.",
+    "Order tool. Very important. Always use it.",
+    "Look up one order by ID (format KK-12345). Use when the customer asks about one order. Returns status, items, and ETA. Read-only.",
+    "get_order_status(order_id: string)"
+   ],
+   "answer": 2,
+   "why": "It says what, when, the input format, what it returns, and side effects. The model picks tools almost entirely from the name and description."
+  }
+ ],
+ "speak": [
+  {
+   "prompt": "Explain to an interviewer: how does tool calling work with the Claude API, and who runs the tool?",
+   "points": [
+    "Send the message with tool definitions",
+    "Model stops with tool_use and returns tool_use blocks",
+    "My code validates and runs the tool",
+    "tool_result blocks with the same IDs in one user message",
+    "Loop until end_turn, with a max iterations guard"
+   ]
+  },
+  {
+   "prompt": "Explain out loud: how do you handle a tool that fails?",
+   "points": [
+    "Catch the error; do not crash the loop",
+    "Return tool_result with is_error true",
+    "Message says what went wrong and what to do next",
+    "Log the full stack trace; give the model a short message",
+    "Max iterations stops endless retries"
+   ]
+  },
+  {
+   "prompt": "Explain to a customer: how do you make a refund tool safe?",
+   "points": [
+    "Validate input with Zod and business rules",
+    "Identity from the session, never from the model",
+    "Create a pending request that a human approves",
+    "Idempotency key against double refunds",
+    "Run side effects one at a time and log every call"
+   ]
+  }
+ ]
+}

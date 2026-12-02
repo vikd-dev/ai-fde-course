@@ -1,0 +1,1370 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Frontend to FDE</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+/* Layout: three-column study reader. Left = course map, centre = one page at 70ch, right = page outline.
+   Colour roles: teal = learning/progress, indigo = building + frontend analogies, amber = job search + warnings. */
+:root {
+  --bg: #F3F6F5; --surface: #FFFFFF; --surface-2: #E9EFED; --ink: #12201B; --ink-2: #354640;
+  --muted: #5E6F69; --line: #D5DFDB;
+  --accent: #0B7A68; --accent-ink: #FFFFFF; --accent-soft: #D9EEE9;
+  --indigo: #4A40CF; --indigo-soft: #EAE8FD;
+  --amber: #9C5300; --amber-soft: #FBEDD6;
+  --good: #1A7A39; --good-soft: #DCF2E2;
+  --bad: #B3261E; --bad-soft: #FBE3E1;
+  --code-bg: #10201B; --code-ink: #DDE8E4; --code-line: #23352F;
+  --hl-kw: #FF9E7D; --hl-str: #A6E3A1; --hl-com: #7F948D; --hl-num: #F5C76E; --hl-fn: #89C7FF; --hl-type: #C8B5FF;
+  --f-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --f-body: "Atkinson Hyperlegible", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --f-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --side-w: 300px; --toc-w: 230px; --read: 72ch;
+  --r: 10px;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0B110F; --surface: #121A17; --surface-2: #19231F; --ink: #E3ECE8; --ink-2: #BAC8C3;
+  --muted: #8A9B95; --line: #26332E;
+  --accent: #3DCDB2; --accent-ink: #052019; --accent-soft: #11302A;
+  --indigo: #A9A3FF; --indigo-soft: #1E1C3B;
+  --amber: #F0A73C; --amber-soft: #2B2110;
+  --good: #5ACF7C; --good-soft: #11301B; --bad: #FF8A80; --bad-soft: #3A1715;
+  --code-bg: #0A110F; --code-ink: #DDE8E4; --code-line: #1D2B26;
+  color-scheme: dark;
+} }
+:root[data-theme="dark"] {
+  --bg: #0B110F; --surface: #121A17; --surface-2: #19231F; --ink: #E3ECE8; --ink-2: #BAC8C3;
+  --muted: #8A9B95; --line: #26332E;
+  --accent: #3DCDB2; --accent-ink: #052019; --accent-soft: #11302A;
+  --indigo: #A9A3FF; --indigo-soft: #1E1C3B;
+  --amber: #F0A73C; --amber-soft: #2B2110;
+  --good: #5ACF7C; --good-soft: #11301B; --bad: #FF8A80; --bad-soft: #3A1715;
+  --code-bg: #0A110F; --code-ink: #DDE8E4; --code-line: #1D2B26;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body { background: var(--bg); color: var(--ink); font-family: var(--f-body); font-size: 17px; line-height: 1.65; }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 50; background: var(--surface); }
+a { color: var(--accent); }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+
+/* ---------- shell ---------- */
+.shell { display: grid; grid-template-columns: var(--side-w) minmax(0, 1fr); min-height: 100%; }
+.side { position: sticky; top: env(safe-area-inset-top, 0px); height: calc(100vh - env(safe-area-inset-top, 0px)); overflow-y: auto; background: var(--surface); border-right: 1px solid var(--line); display: flex; flex-direction: column; padding-left: max(0px, env(safe-area-inset-left, 0px)); }
+.brand { padding: 20px 20px 14px; display: grid; gap: 10px; border-bottom: 1px solid var(--line); }
+.brand a { text-decoration: none; color: var(--ink); }
+.brand-name { font-family: var(--f-display); font-weight: 700; font-size: 1.25rem; letter-spacing: -0.01em; line-height: 1.15; }
+.brand-name span { color: var(--accent); }
+.brand-sub { font-size: .8rem; color: var(--muted); }
+.meter { height: 6px; background: var(--surface-2); border-radius: 99px; overflow: hidden; }
+.meter i { display: block; height: 100%; background: var(--accent); border-radius: 99px; transition: width .4s; }
+.meter-label { display: flex; justify-content: space-between; font-size: .75rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.search { padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.search input { width: 100%; padding: 9px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; font-size: .9rem; }
+.tree { padding: 8px 8px 40px; font-size: .9rem; }
+.tree a.item { display: flex; align-items: flex-start; gap: 8px; padding: 6px 10px; border-radius: 7px; text-decoration: none; color: var(--ink-2); line-height: 1.35; }
+.tree a.item:hover { background: var(--surface-2); color: var(--ink); }
+.tree a.item.active { background: var(--accent-soft); color: var(--ink); font-weight: 700; }
+.tree .dot { flex: none; width: 14px; height: 14px; margin-top: 2px; border-radius: 50%; border: 1.5px solid var(--line); display: grid; place-items: center; }
+.tree .done .dot { background: var(--accent); border-color: var(--accent); }
+.tree .done .dot::after { content: ""; width: 6px; height: 3px; border-left: 2px solid var(--accent-ink); border-bottom: 2px solid var(--accent-ink); transform: rotate(-45deg) translate(1px, -1px); }
+.tree .lbl { min-width: 0; }
+.tree .lbl small { display: block; color: var(--muted); font-weight: 400; font-size: .78rem; }
+.tree details > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 7px; font-weight: 700; color: var(--ink); }
+.tree details > summary::-webkit-details-marker { display: none; }
+.tree details > summary:hover { background: var(--surface-2); }
+.tree details > summary::after { content: ""; margin-left: auto; width: 7px; height: 7px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(-45deg); transition: transform .15s; }
+.tree details[open] > summary::after { transform: rotate(45deg); }
+.tree .pnum { font-family: var(--f-display); font-size: .72rem; font-weight: 700; width: 22px; height: 22px; border-radius: 6px; display: grid; place-items: center; background: var(--surface-2); color: var(--ink-2); flex: none; }
+.tree .part > div { padding-left: 10px; }
+.tree details.wk > summary { font-weight: 600; font-size: .85rem; color: var(--ink-2); padding: 6px 10px; }
+.tree .gtitle { font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); padding: 10px 10px 4px; }
+.tree .top { margin-bottom: 4px; }
+
+.main { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) var(--toc-w); }
+.topbar { display: none; }
+.content { min-width: 0; padding-block: 40px 80px; padding-left: max(24px, env(safe-area-inset-left, 0px)); padding-right: max(24px, env(safe-area-inset-right, 0px)); }
+.page { max-width: var(--read); margin: 0 auto; }
+.wide .page { max-width: 1000px; }
+.toc { position: sticky; top: env(safe-area-inset-top, 0px); height: calc(100vh - env(safe-area-inset-top, 0px)); overflow-y: auto; padding: 44px 20px 40px 8px; font-size: .82rem; }
+.toc h4 { font-family: var(--f-display); font-size: .72rem; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 0 0 10px; }
+.toc a { display: block; color: var(--muted); text-decoration: none; padding: 4px 0 4px 10px; border-left: 2px solid var(--line); line-height: 1.35; }
+.toc a.l4 { padding-left: 22px; font-size: .78rem; }
+.toc a:hover, .toc a.on { color: var(--ink); border-left-color: var(--accent); }
+.readbar { position: fixed; top: env(safe-area-inset-top, 0px); left: var(--side-w); right: 0; height: 3px; z-index: 40; pointer-events: none; }
+.readbar i { display: block; height: 100%; width: 0; background: var(--accent); }
+
+@media (max-width: 1240px) { .main { grid-template-columns: minmax(0, 1fr); } .toc { display: none; } }
+@media (max-width: 900px) {
+  .shell { grid-template-columns: minmax(0, 1fr); }
+  .side { position: fixed; inset: 0 auto 0 0; width: min(86vw, 320px); height: 100%; z-index: 60; transform: translateX(-102%); transition: transform .2s; padding-top: env(safe-area-inset-top, 0px); box-shadow: 0 0 40px rgba(0,0,0,.25); }
+  body.nav-open .side { transform: none; }
+  .scrim { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.4); z-index: 55; }
+  body.nav-open .scrim { display: block; }
+  .topbar { display: flex; position: sticky; top: env(safe-area-inset-top, 0px); z-index: 30; align-items: center; gap: 10px; background: var(--surface); border-bottom: 1px solid var(--line); padding-block: 8px; padding-left: max(12px, env(safe-area-inset-left, 0px)); padding-right: max(12px, env(safe-area-inset-right, 0px)); }
+  .topbar .t { font-family: var(--f-display); font-weight: 700; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .readbar { left: 0; }
+  .content { padding-block: 24px 64px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+  body { font-size: 16.5px; }
+}
+.iconbtn { border: 1px solid var(--line); background: var(--surface); border-radius: 8px; padding: 6px 10px; cursor: pointer; font-size: .85rem; }
+.iconbtn:hover { background: var(--surface-2); }
+.side-foot { margin-top: auto; padding: 12px 16px; border-top: 1px solid var(--line); display: flex; gap: 8px; align-items: center; font-size: .8rem; color: var(--muted); }
+
+/* ---------- page header ---------- */
+.eyebrow { font-family: var(--f-display); font-size: .78rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }
+.eyebrow .sep { color: var(--line); }
+h1.ptitle { font-family: var(--f-display); font-size: clamp(1.9rem, 4.2vw, 2.7rem); line-height: 1.1; letter-spacing: -0.02em; margin: 10px 0 12px; text-wrap: balance; }
+.pmeta { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; color: var(--muted); font-size: .85rem; margin-bottom: 28px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 99px; background: var(--surface-2); color: var(--ink-2); font-size: .78rem; font-weight: 700; letter-spacing: .02em; }
+.chip.ok { background: var(--good-soft); color: var(--good); }
+
+/* ---------- prose ---------- */
+.prose { overflow-wrap: break-word; }
+.prose > * + * { margin-top: 1em; }
+.prose h2, .prose h3, .prose h4, .prose h5 { font-family: var(--f-display); line-height: 1.2; text-wrap: balance; letter-spacing: -0.01em; scroll-margin-top: 80px; }
+.prose h2 { font-size: 1.6rem; margin-top: 2.2em; padding-top: .6em; border-top: 1px solid var(--line); }
+.prose h3 { font-size: 1.3rem; margin-top: 1.9em; }
+.prose h4 { font-size: 1.1rem; margin-top: 1.6em; }
+.prose h5 { font-size: 1rem; margin-top: 1.4em; color: var(--ink-2); }
+.prose h2:first-child, .prose h3:first-child, .prose h4:first-child { margin-top: 0; border-top: 0; padding-top: 0; }
+.prose p, .prose li { color: var(--ink); }
+.prose strong { font-weight: 700; }
+.prose ul, .prose ol { padding-left: 1.4em; }
+.prose li + li { margin-top: .35em; }
+.prose li > ul, .prose li > ol { margin-top: .35em; }
+.prose blockquote { margin-left: 0; margin-right: 0; padding: 14px 18px; background: var(--accent-soft); border-radius: var(--r); color: var(--ink); }
+.prose blockquote > :first-child { margin-top: 0; } .prose blockquote > :last-child { margin-bottom: 0; }
+.prose hr { border: 0; border-top: 1px solid var(--line); margin: 2em 0; }
+.prose :not(pre) > code { font-family: var(--f-mono); font-size: .86em; background: var(--surface-2); padding: .1em .35em; border-radius: 5px; overflow-wrap: anywhere; }
+.prose img { max-width: 100%; }
+.tbl { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
+.tbl table { border-collapse: collapse; width: 100%; font-size: .9rem; line-height: 1.45; }
+.tbl th, .tbl td { padding: 9px 12px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
+.tbl th { background: var(--surface-2); font-family: var(--f-display); font-weight: 600; font-size: .82rem; white-space: nowrap; }
+.tbl tr:last-child td { border-bottom: 0; }
+.tbl td { font-variant-numeric: tabular-nums; }
+.codewrap { position: relative; }
+.prose pre { background: var(--code-bg); color: var(--code-ink); border-radius: var(--r); padding: 16px 18px; overflow-x: auto; font-size: .82rem; line-height: 1.6; margin: 0; border: 1px solid var(--code-line); }
+.prose pre code { font-family: var(--f-mono); background: none; padding: 0; }
+.codebar { display: flex; justify-content: space-between; align-items: center; background: var(--code-bg); color: var(--hl-com); border: 1px solid var(--code-line); border-bottom: 0; border-radius: var(--r) var(--r) 0 0; padding: 6px 10px 6px 16px; font-family: var(--f-mono); font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; }
+.codebar + pre { border-top-left-radius: 0; border-top-right-radius: 0; border-top: 1px dashed var(--code-line); }
+.copy { background: transparent; border: 1px solid var(--code-line); color: var(--code-ink); border-radius: 6px; padding: 2px 9px; cursor: pointer; font-family: var(--f-body); font-size: .72rem; text-transform: none; letter-spacing: 0; }
+.copy:hover { background: var(--code-line); }
+.hljs-keyword, .hljs-built_in, .hljs-selector-tag, .hljs-literal { color: var(--hl-kw); }
+.hljs-string, .hljs-regexp, .hljs-addition, .hljs-template-string { color: var(--hl-str); }
+.hljs-comment, .hljs-quote, .hljs-meta { color: var(--hl-com); font-style: italic; }
+.hljs-number, .hljs-symbol { color: var(--hl-num); }
+.hljs-title, .hljs-title.function_, .hljs-section { color: var(--hl-fn); }
+.hljs-type, .hljs-title.class_, .hljs-attr, .hljs-attribute, .hljs-variable, .hljs-params { color: var(--hl-type); }
+.hljs-deletion { color: var(--bad); }
+
+/* ---------- reveal / Q&A ---------- */
+details.qa, details.reveal { border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
+details.qa + details.qa { margin-top: 10px; }
+details.qa > summary, details.reveal > summary { cursor: pointer; list-style: none; padding: 14px 16px; display: flex; gap: 12px; align-items: flex-start; font-weight: 700; line-height: 1.4; }
+details.qa > summary::-webkit-details-marker, details.reveal > summary::-webkit-details-marker { display: none; }
+details.qa > summary .qn { flex: none; font-family: var(--f-display); font-size: .8rem; width: 26px; height: 26px; border-radius: 7px; display: grid; place-items: center; background: var(--indigo-soft); color: var(--indigo); }
+details.qa > summary .qt { flex: 1; min-width: 0; }
+details.qa > summary::after, details.reveal > summary::after { content: "Show answer"; flex: none; margin-left: auto; font-size: .72rem; font-weight: 700; color: var(--accent); border: 1px solid var(--accent); padding: 2px 8px; border-radius: 99px; white-space: nowrap; }
+details.reveal > summary::after { content: "Show"; }
+details[open].qa > summary::after, details[open].reveal > summary::after { content: "Hide"; color: var(--muted); border-color: var(--line); }
+details.qa > :not(summary), details.reveal > :not(summary) { margin: 0 16px 14px; }
+details.qa > summary + *, details.reveal > summary + * { margin-top: 2px; }
+details.reveal > summary { color: var(--ink-2); }
+details.reveal > summary .rl { font-family: var(--f-display); }
+details.reveal.solution > summary { color: var(--indigo); }
+details.reveal > .codewrap, details.qa > .codewrap { margin-left: 16px; margin-right: 16px; }
+.recall { font-size: .82rem; color: var(--muted); display: flex; gap: 8px; align-items: center; }
+
+/* ---------- day blocks ---------- */
+.goal { background: var(--accent-soft); border-radius: var(--r); padding: 16px 18px; }
+.goal .tag { color: var(--accent); }
+.goal p { margin: 4px 0 0; font-size: 1.05rem; }
+.block { border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); padding: 16px 18px 18px; }
+.block > * + * { margin-top: .8em; }
+.block .bh { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0; }
+.tag { font-family: var(--f-display); font-weight: 700; font-size: .78rem; letter-spacing: .08em; text-transform: uppercase; }
+.time { font-family: var(--f-mono); font-size: .78rem; color: var(--muted); }
+.block.learn .tag { color: var(--accent); } .block.build .tag { color: var(--indigo); } .block.job .tag { color: var(--amber); }
+.block.learn { box-shadow: inset 0 3px 0 var(--accent); } .block.build { box-shadow: inset 0 3px 0 var(--indigo); } .block.job { box-shadow: inset 0 3px 0 var(--amber); }
+.donewhen { display: inline-block; background: var(--good-soft); color: var(--good); padding: 0 6px; border-radius: 4px; }
+.split { display: flex; height: 10px; border-radius: 99px; overflow: hidden; gap: 2px; }
+.split i { display: block; height: 100%; }
+
+/* quiz */
+.quiz { border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); padding: 18px; margin-top: 28px; }
+.quiz-h { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.quiz-h h3 { font-family: var(--f-display); margin: 0; font-size: 1.2rem; }
+.quiz ol { list-style: none; padding: 0; margin: 14px 0 0; display: grid; gap: 10px; counter-reset: q; }
+.quiz li { border: 1px solid var(--line); border-radius: 9px; padding: 12px 14px; counter-increment: q; }
+.quiz .q { display: flex; gap: 10px; font-weight: 700; line-height: 1.45; }
+.quiz .q::before { content: counter(q); flex: none; font-family: var(--f-display); width: 24px; height: 24px; border-radius: 6px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); font-size: .8rem; }
+.quiz .a { margin: 10px 0 0 34px; padding: 10px 12px; background: var(--surface-2); border-radius: 8px; }
+.quiz .row { display: flex; gap: 8px; margin: 10px 0 0 34px; flex-wrap: wrap; }
+.btn { border: 1px solid var(--line); background: var(--surface); border-radius: 8px; padding: 6px 12px; cursor: pointer; font-size: .85rem; font-weight: 700; }
+.btn:hover { background: var(--surface-2); }
+.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.btn.primary:hover { filter: brightness(1.05); background: var(--accent); }
+.btn.good.on { background: var(--good-soft); color: var(--good); border-color: var(--good); }
+.btn.bad.on { background: var(--bad-soft); color: var(--bad); border-color: var(--bad); }
+.score { font-family: var(--f-mono); font-size: .85rem; color: var(--muted); }
+
+/* ---------- lesson stepper ---------- */
+.steps { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 20; background: var(--bg); padding: 10px 0; margin: 0 0 24px; border-bottom: 1px solid var(--line); }
+@media (max-width: 900px) { .steps { top: calc(env(safe-area-inset-top, 0px) + 53px); } }
+.steps-in { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: thin; padding-bottom: 2px; }
+.step { flex: none; border: 1px solid var(--line); background: var(--surface); border-radius: 99px; padding: 6px 12px; cursor: pointer; font-size: .82rem; font-weight: 700; color: var(--ink-2); display: flex; gap: 7px; align-items: center; }
+.step b { font-family: var(--f-display); font-size: .72rem; color: var(--muted); }
+.step.on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.step.on b { color: var(--bg); opacity: .7; }
+.step.all { margin-left: auto; color: var(--muted); }
+.sec-h { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+.sec-h .tag { padding: 4px 10px; border-radius: 6px; }
+.sec { padding: 0; }
+.sec + .sec { margin-top: 40px; }
+.sec[data-k="analogy"] .sec-body { background: var(--indigo-soft); border-radius: var(--r); padding: 18px 20px; }
+.sec[data-k="analogy"] .tag { background: var(--indigo-soft); color: var(--indigo); }
+.sec[data-k="explain"] .sec-body { font-size: 1.06rem; }
+.sec[data-k="explain"] .tag, .sec[data-k="concepts"] .tag { background: var(--accent-soft); color: var(--accent); }
+.sec[data-k="mistakes"] .tag { background: var(--amber-soft); color: var(--amber); }
+.sec[data-k="code"] .tag, .sec[data-k="exercise"] .tag, .sec[data-k="practice"] .tag { background: var(--indigo-soft); color: var(--indigo); }
+.sec[data-k="interview"] .tag { background: var(--good-soft); color: var(--good); }
+.sec[data-k="other"] .tag { background: var(--surface-2); color: var(--ink-2); }
+.sec-nav { display: flex; justify-content: space-between; gap: 10px; margin-top: 28px; flex-wrap: wrap; }
+.prose .sec-title { font-family: var(--f-display); font-size: 1.5rem; margin: 0; padding: 0; border: 0; letter-spacing: -0.01em; }
+
+/* ---------- footer nav ---------- */
+.pfoot { margin-top: 56px; display: grid; gap: 16px; }
+.donebox { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 16px 18px; border-radius: var(--r); background: var(--surface); border: 1px solid var(--line); }
+.pn { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.pn a { display: grid; gap: 2px; padding: 14px 16px; border-radius: var(--r); border: 1px solid var(--line); background: var(--surface); text-decoration: none; color: var(--ink); min-width: 0; }
+.pn a:hover { border-color: var(--accent); }
+.pn a small { color: var(--muted); font-size: .75rem; text-transform: uppercase; letter-spacing: .06em; font-family: var(--f-display); }
+.pn a span { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pn a.next { text-align: right; grid-column: 2; }
+
+/* ---------- home ---------- */
+.home { max-width: 1040px; margin: 0 auto; display: grid; gap: 36px; }
+.hero h1 { font-family: var(--f-display); font-size: clamp(2.2rem, 5.6vw, 3.6rem); line-height: 1.02; letter-spacing: -0.03em; margin: 8px 0 14px; text-wrap: balance; }
+.hero h1 em { font-style: normal; color: var(--accent); }
+.hero p { max-width: 60ch; color: var(--ink-2); margin: 0; font-size: 1.05rem; }
+.hero .cta { display: flex; gap: 10px; margin-top: 20px; flex-wrap: wrap; }
+.hero .cta a { text-decoration: none; }
+.btn.lg { padding: 11px 18px; font-size: .95rem; border-radius: 10px; }
+.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.stat { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 14px 16px; display: grid; gap: 8px; min-width: 0; }
+.stat .n { font-family: var(--f-display); font-size: 1.8rem; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
+.stat .n small { font-size: .9rem; color: var(--muted); font-weight: 500; }
+.stat .k { font-size: .8rem; color: var(--muted); }
+@media (max-width: 700px) { .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.sect-h { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+.sect-h h2 { font-family: var(--f-display); font-size: 1.35rem; margin: 0; letter-spacing: -0.01em; }
+.sect-h span { color: var(--muted); font-size: .85rem; }
+.today { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 0; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--surface); }
+.today .l { padding: 22px 24px; display: grid; gap: 10px; align-content: start; }
+.today .l h3 { font-family: var(--f-display); font-size: 1.6rem; margin: 0; line-height: 1.15; text-wrap: balance; }
+.today .l p { margin: 0; color: var(--ink-2); }
+.today .r { padding: 22px 24px; background: var(--surface-2); display: grid; gap: 12px; align-content: start; }
+.legend { display: grid; gap: 8px; font-size: .88rem; }
+.legend div { display: flex; align-items: center; gap: 10px; }
+.legend i { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+.legend b { font-family: var(--f-mono); font-weight: 600; font-size: .8rem; margin-left: auto; color: var(--muted); }
+@media (max-width: 760px) { .today { grid-template-columns: minmax(0, 1fr); } }
+.weeks { display: grid; gap: 8px; }
+.wrow { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 14px; align-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 10px 14px; }
+.wrow .wt { min-width: 0; }
+.wrow .wt b { font-family: var(--f-display); display: block; font-size: .95rem; }
+.wrow .wt small { color: var(--muted); font-size: .78rem; }
+.days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.dt { display: grid; place-items: center; aspect-ratio: 1.6; max-width: 100%; border-radius: 7px; border: 1px solid var(--line); text-decoration: none; color: var(--ink-2); font-family: var(--f-display); font-weight: 600; font-size: .85rem; background: var(--bg); font-variant-numeric: tabular-nums; }
+.dt:hover { border-color: var(--accent); color: var(--ink); }
+.dt.done { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.dt.cur { border: 2px solid var(--accent); color: var(--accent); background: var(--accent-soft); }
+.dt.light { border-style: dashed; }
+@media (max-width: 640px) { .wrow { grid-template-columns: minmax(0, 1fr); } }
+.lgrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+@media (max-width: 860px) { .lgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.lt { display: grid; gap: 4px; padding: 12px 14px; border-radius: var(--r); background: var(--surface); border: 1px solid var(--line); text-decoration: none; color: var(--ink); min-width: 0; }
+.lt:hover { border-color: var(--accent); }
+.lt small { font-family: var(--f-display); font-size: .72rem; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; display: flex; justify-content: space-between; }
+.lt span { font-weight: 700; line-height: 1.3; font-size: .95rem; }
+.lt.done small::after { content: "Done"; color: var(--good); }
+.parts { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+.pc { display: grid; gap: 6px; padding: 16px; border-radius: var(--r); border: 1px solid var(--line); background: var(--surface); text-decoration: none; color: var(--ink); align-content: start; }
+.pc:hover { border-color: var(--accent); }
+.pc .pn2 { font-family: var(--f-display); font-weight: 700; color: var(--accent); font-size: .8rem; letter-spacing: .06em; }
+.pc b { font-family: var(--f-display); font-size: 1.1rem; }
+.pc span { color: var(--muted); font-size: .88rem; line-height: 1.45; }
+
+/* ---------- flashcards ---------- */
+.fc { max-width: 760px; margin: 0 auto; display: grid; gap: 18px; }
+.fc-top { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; align-items: end; }
+.fc-top h1 { font-family: var(--f-display); font-size: 2.2rem; margin: 0; letter-spacing: -0.02em; }
+.boxes { display: flex; gap: 14px; font-size: .85rem; color: var(--muted); font-variant-numeric: tabular-nums; flex-wrap: wrap; }
+.boxes b { color: var(--ink); font-family: var(--f-display); }
+.topics { display: flex; gap: 6px; flex-wrap: wrap; }
+.topics button { border: 1px solid var(--line); background: var(--surface); border-radius: 99px; padding: 4px 11px; font-size: .8rem; cursor: pointer; color: var(--ink-2); }
+.topics button.on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.card { position: relative; min-height: 300px; border-radius: 16px; border: 1px solid var(--line); background: var(--surface); padding: 28px 30px; display: grid; align-content: center; gap: 14px; cursor: pointer; box-shadow: 0 10px 30px -18px rgba(0,0,0,.35); }
+.card .ct { font-family: var(--f-display); font-size: .75rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); display: flex; justify-content: space-between; position: absolute; top: 16px; left: 30px; right: 30px; }
+.card .cq { font-family: var(--f-display); font-size: clamp(1.3rem, 3.2vw, 1.75rem); line-height: 1.25; font-weight: 600; letter-spacing: -0.01em; text-wrap: balance; margin-top: 18px; }
+.card .ca { border-top: 1px dashed var(--line); padding-top: 14px; font-size: 1.05rem; }
+.card .ca p { margin: 0 0 .6em; } .card .ca :last-child { margin-bottom: 0; }
+.card .hint { color: var(--muted); font-size: .85rem; }
+.card.flipped { border-color: var(--accent); }
+.fc-act { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.fc-act button { padding: 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); cursor: pointer; font-weight: 700; display: grid; gap: 2px; }
+.fc-act button small { color: var(--muted); font-weight: 400; font-size: .75rem; }
+.fc-act .again { color: var(--bad); } .fc-act .hard { color: var(--amber); } .fc-act .got { color: var(--good); }
+.fc-act button:hover { background: var(--surface-2); }
+.fc-act button:disabled { opacity: .45; cursor: default; }
+.kbd { font-family: var(--f-mono); font-size: .72rem; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; color: var(--muted); }
+.fc-foot { display: flex; justify-content: space-between; gap: 10px; color: var(--muted); font-size: .82rem; flex-wrap: wrap; }
+
+/* ---------- search ---------- */
+.results { display: grid; gap: 10px; }
+.res { display: grid; gap: 4px; padding: 14px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); text-decoration: none; color: var(--ink); }
+.res:hover { border-color: var(--accent); }
+.res small { color: var(--accent); font-family: var(--f-display); font-size: .75rem; text-transform: uppercase; letter-spacing: .06em; }
+.res span { color: var(--ink-2); font-size: .9rem; }
+.res mark { background: var(--amber-soft); color: var(--ink); border-radius: 3px; padding: 0 2px; }
+.empty { color: var(--muted); padding: 30px 0; }
+/* ---------- pocket mode ---------- */
+.pocket { max-width: 680px; margin: 0 auto; display: grid; gap: 16px; }
+.pocket-h h1 { font-family: var(--f-display); font-size: clamp(1.7rem, 5vw, 2.3rem); margin: 6px 0 0; letter-spacing: -0.02em; line-height: 1.1; text-wrap: balance; }
+.ptabs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
+.segs { display: flex; gap: 3px; }
+.segs i { flex: 1; height: 4px; border-radius: 2px; background: var(--line); }
+.segs i.d { background: var(--accent); } .segs i.c { background: var(--ink); }
+.segs i.ok { background: var(--good); } .segs i.no { background: var(--bad); }
+.bite { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 22px 20px; min-height: 48vh; display: grid; align-content: start; gap: 14px; cursor: pointer; touch-action: pan-y; }
+.bite .bnum { font-family: var(--f-mono); font-size: .75rem; color: var(--muted); }
+.bite h2 { font-family: var(--f-display); font-size: 1.55rem; margin: 0; line-height: 1.15; letter-spacing: -0.01em; text-wrap: balance; }
+.bbody { font-size: 1.12rem; line-height: 1.6; }
+.bbody p { margin: 0 0 .6em; } .bbody > :last-child { margin-bottom: 0; }
+.bbody code, .dq code, .opt code, .banal code, .fb code, .say code { font-family: var(--f-mono); font-size: .86em; background: var(--surface-2); padding: .05em .3em; border-radius: 4px; overflow-wrap: anywhere; }
+.banal { background: var(--indigo-soft); border-radius: 12px; padding: 12px 14px; }
+.banal .tag { color: var(--indigo); }
+.banal p { margin: 4px 0 0; }
+.tapnote { text-align: center; color: var(--muted); font-size: .8rem; }
+pre.mini { background: var(--code-bg); color: var(--code-ink); border: 1px solid var(--code-line); border-radius: 10px; padding: 12px 14px; margin: 0; overflow-x: auto; font-family: var(--f-mono); font-size: .8rem; line-height: 1.55; }
+pre.mini code { font-family: inherit; background: none; padding: 0; }
+.bnav { display: grid; grid-template-columns: 1fr 2fr; gap: 10px; }
+.bnav .btn { padding: 12px; font-size: .95rem; }
+.drill { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 18px; display: grid; gap: 14px; }
+.dmeta { display: flex; justify-content: space-between; gap: 8px; font-size: .78rem; color: var(--muted); flex-wrap: wrap; }
+.dmeta .kind { font-family: var(--f-display); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--indigo); }
+.dq { font-weight: 700; font-size: 1.12rem; line-height: 1.45; }
+.opts { display: grid; gap: 8px; }
+.opt { text-align: left; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); cursor: pointer; font-size: 1rem; line-height: 1.4; color: var(--ink); }
+.opt:hover:not(:disabled) { border-color: var(--accent); }
+.opt:disabled { cursor: default; }
+.opt.right { border-color: var(--good); background: var(--good-soft); }
+.opt.wrong { border-color: var(--bad); background: var(--bad-soft); }
+.opt.dim { opacity: .55; }
+.tfrow { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.tfrow .opt { text-align: center; font-weight: 700; }
+.gap { display: inline-block; min-width: 6ch; border-bottom: 2px solid var(--amber); color: var(--amber); text-align: center; }
+.lines { background: var(--code-bg); border: 1px solid var(--code-line); border-radius: 10px; overflow-x: auto; padding: 6px 0; font-family: var(--f-mono); font-size: .8rem; line-height: 1.5; }
+.ln { display: flex; min-width: 100%; width: max-content; text-align: left; background: none; border: 0; color: var(--code-ink); padding: 4px 12px 4px 8px; cursor: pointer; white-space: pre; font: inherit; }
+.ln .n { color: var(--hl-com); width: 2.4ch; margin-right: 12px; flex: none; text-align: right; user-select: none; }
+.ln:hover:not(:disabled) { background: var(--code-line); }
+.ln:disabled { cursor: default; }
+.ln.right { background: rgba(90, 207, 124, .28); }
+.ln.wrong { background: rgba(255, 138, 128, .28); }
+.olist { display: grid; gap: 8px; counter-reset: o; }
+.olabel { font-size: .75rem; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; font-family: var(--f-display); font-weight: 700; }
+.oitem { display: flex; gap: 10px; align-items: center; text-align: left; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); cursor: pointer; font-size: .95rem; color: var(--ink); width: 100%; }
+.placed .oitem { counter-increment: o; background: var(--accent-soft); border-color: transparent; }
+.placed .oitem::before { content: counter(o); font-family: var(--f-display); font-weight: 700; color: var(--accent); width: 1.4ch; flex: none; }
+.placed .oitem.right { background: var(--good-soft); } .placed .oitem.wrong { background: var(--bad-soft); }
+.placed .oitem.right::before { color: var(--good); } .placed .oitem.wrong::before { color: var(--bad); }
+.oslot { border: 1px dashed var(--line); border-radius: 10px; padding: 10px 12px; color: var(--muted); font-size: .85rem; }
+.fb { border-radius: 12px; padding: 12px 14px; line-height: 1.5; }
+.fb.ok { background: var(--good-soft); } .fb.no { background: var(--bad-soft); }
+.fb b { display: block; margin-bottom: 2px; }
+.fb.ok b { color: var(--good); } .fb.no b { color: var(--bad); }
+.dnext { padding: 13px; font-size: 1rem; width: 100%; }
+.sumcard { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 22px; display: grid; gap: 12px; text-align: center; }
+.sumcard .big { font-family: var(--f-display); font-size: 3rem; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.sumcard .row { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+.plgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
+.plc { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 14px; display: grid; gap: 8px; text-decoration: none; color: var(--ink); align-content: start; }
+.plc:hover { border-color: var(--accent); }
+.plc small { font-family: var(--f-display); font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); display: flex; justify-content: space-between; gap: 8px; }
+.plc small em { font-style: normal; color: var(--accent); }
+.plc b { line-height: 1.3; }
+.mini-m { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; align-items: center; font-size: .75rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.mini-m .meter { height: 5px; }
+.gocard { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 760px) { .gocard { grid-template-columns: minmax(0, 1fr); } }
+.go { display: grid; gap: 4px; padding: 16px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); text-decoration: none; color: var(--ink); cursor: pointer; text-align: left; font: inherit; align-content: start; }
+.go:hover { border-color: var(--accent); }
+.go .tag { color: var(--accent); }
+.go b { font-family: var(--f-display); font-size: 1.1rem; }
+.go span { color: var(--muted); font-size: .88rem; line-height: 1.45; }
+.onthego { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 12px 14px; border-radius: var(--r); background: var(--surface); border: 1px dashed var(--line); margin: -12px 0 24px; font-size: .9rem; }
+.onthego .tag { color: var(--accent); margin-right: 4px; }
+.say { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 18px; display: grid; gap: 12px; }
+.say .dq { font-size: 1.1rem; }
+.pts { display: grid; gap: 6px; }
+.pts label { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border-radius: 8px; background: var(--bg); cursor: pointer; line-height: 1.4; }
+.pts input { margin-top: 3px; width: 18px; height: 18px; accent-color: var(--accent); flex: none; }
+.timer { font-family: var(--f-mono); font-size: 1.6rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.readalong { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 18px; font-size: 1.05rem; line-height: 1.7; }
+.readalong span.now { background: var(--amber-soft); border-radius: 4px; box-shadow: 0 0 0 2px var(--amber-soft); }
+.choices { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; font-size: .85rem; color: var(--muted); }
+.choices button { border: 1px solid var(--line); background: var(--surface); border-radius: 99px; padding: 5px 12px; cursor: pointer; font-size: .82rem; font-weight: 700; color: var(--ink-2); }
+.choices button.on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.choices select { font: inherit; font-size: .85rem; padding: 5px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); max-width: 100%; }
+
+/* ---------- audio player ---------- */
+[hidden] { display: none !important; }
+.player { position: fixed; z-index: 46; left: calc(var(--side-w) + 16px); right: 16px; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); max-width: 760px; margin: 0 auto; background: var(--ink); color: var(--bg); border-radius: 14px; padding: 10px 12px 12px; display: grid; gap: 8px; box-shadow: 0 16px 40px -12px rgba(0,0,0,.45); }
+.pl-top { display: flex; justify-content: space-between; gap: 10px; font-size: .75rem; opacity: .8; font-variant-numeric: tabular-nums; }
+.pl-top b { font-family: var(--f-display); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pl-say { font-size: .95rem; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 2.8em; }
+.pl-ctl { display: flex; gap: 6px; align-items: center; }
+.pl-ctl button { background: transparent; border: 1px solid currentColor; color: inherit; border-radius: 8px; padding: 5px 10px; cursor: pointer; font-size: .8rem; font-weight: 700; display: grid; place-items: center; min-width: 40px; min-height: 34px; }
+.pl-ctl button.main { background: var(--bg); color: var(--ink); border-color: var(--bg); min-width: 52px; }
+.pl-ctl .grow { flex: 1; }
+.pl-bar { height: 3px; background: color-mix(in srgb, var(--bg) 25%, transparent); border-radius: 2px; overflow: hidden; }
+.pl-bar i { display: block; height: 100%; background: var(--accent); width: 0; }
+.pl-ctl svg { width: 16px; height: 16px; fill: currentColor; }
+
+/* ---------- phone tab bar ---------- */
+.tabbar { display: none; }
+@media (max-width: 900px) {
+  .tabbar { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); position: fixed; left: 0; right: 0; bottom: 0; z-index: 45; background: var(--surface); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom, 0px); padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-area-inset-right, 0px); }
+  .tabbar a { display: grid; justify-items: center; gap: 2px; padding: 8px 0 7px; font-size: .68rem; font-weight: 700; color: var(--muted); text-decoration: none; }
+  .tabbar a.on { color: var(--accent); }
+  .tabbar svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .content { padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
+  body.playing .content { padding-bottom: calc(230px + env(safe-area-inset-bottom, 0px)); }
+  .player { left: max(8px, env(safe-area-inset-left, 0px)); right: max(8px, env(safe-area-inset-right, 0px)); bottom: calc(66px + env(safe-area-inset-bottom, 0px)); }
+}
+body.playing .content { padding-bottom: 200px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important; } }
+</style>
+
+<div class="readbar" aria-hidden="true"><i id="readbar"></i></div>
+<div class="scrim" id="scrim"></div>
+<div class="shell">
+  <aside class="side" id="side" aria-label="Course map">
+    <div class="brand">
+      <a href="#home"><div class="brand-name">Frontend <span>to</span> FDE</div><div class="brand-sub">42 days · 16 lessons · 2 projects</div></a>
+      <div class="meter" aria-hidden="true"><i id="meter" style="width:0"></i></div>
+      <div class="meter-label"><span>Days done</span><span id="meterlbl">0 / 42</span></div>
+    </div>
+    <div class="search"><input id="q" type="search" placeholder="Search the course" autocomplete="off" aria-label="Search the course"></div>
+    <nav class="tree" id="tree"></nav>
+    <div class="side-foot"><button class="iconbtn" id="theme" type="button">Theme: system</button></div>
+  </aside>
+  <div class="main">
+    <div class="content">
+      <div class="topbar"><button class="iconbtn" id="menu" type="button" aria-label="Open course map">Menu</button><div class="t" id="toptitle">Frontend to FDE</div></div>
+      <div id="view"><p class="empty">Loading the course…</p></div>
+    </div>
+    <aside class="toc" id="toc" aria-label="On this page"></aside>
+  </div>
+</div>
+<div class="player" id="player" hidden>
+  <div class="pl-top"><b id="pl-title">Listening</b><span id="pl-count"></span></div>
+  <div class="pl-say" id="pl-say"></div>
+  <div class="pl-bar"><i id="pl-bar"></i></div>
+  <div class="pl-ctl">
+    <button type="button" id="pl-back" aria-label="Previous sentence"><svg viewBox="0 0 16 16"><path d="M4 3h2v10H4zM14 3v10L7 8z"/></svg></button>
+    <button type="button" id="pl-play" class="main" aria-label="Pause"><svg viewBox="0 0 16 16"><path d="M4 3h3v10H4zm5 0h3v10H9z"/></svg></button>
+    <button type="button" id="pl-next" aria-label="Next sentence"><svg viewBox="0 0 16 16"><path d="M10 3h2v10h-2zM2 3v10l7-5z"/></svg></button>
+    <button type="button" id="pl-rate" aria-label="Speed">1.0x</button>
+    <span class="grow"></span>
+    <button type="button" id="pl-stop" aria-label="Stop and close">Close</button>
+  </div>
+</div>
+<nav class="tabbar" id="tabbar" aria-label="Quick links">
+  <a href="#home" data-tab="home"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg>Home</a>
+  <a href="#today" data-tab="today"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Today</a>
+  <a href="#commute" data-tab="commute"><svg viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg>Commute</a>
+  <a href="#pocket" data-tab="pocket"><svg viewBox="0 0 24 24"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="14" width="5" height="7" rx="1.5"/><rect x="16" y="14" width="5" height="7" rx="1.5"/></svg>Pocket</a>
+  <a href="#flashcards" data-tab="flashcards"><svg viewBox="0 0 24 24"><rect x="6" y="3" width="14" height="16" rx="2"/><path d="M4 7v12a2 2 0 0 0 2 2h10"/></svg>Cards</a>
+</nav>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.2/marked.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script>
+(() => {
+"use strict";
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+/* ---------- storage (per-viewer convenience only) ---------- */
+const store = {
+  get(k, d) { try { const v = localStorage.getItem("fde." + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem("fde." + k, JSON.stringify(v)); } catch {} }
+};
+let done = new Set(store.get("done", []));
+let quiz = store.get("quiz", {});
+let boxes = store.get("cards", {});
+const saveDone = () => store.set("done", [...done]);
+
+/* ---------- theme ---------- */
+const themes = ["system", "light", "dark"];
+let theme = store.get("theme", "system");
+function applyTheme() {
+  if (theme === "system") document.documentElement.removeAttribute("data-theme");
+  else document.documentElement.setAttribute("data-theme", theme);
+  $("#theme").textContent = "Theme: " + theme;
+}
+$("#theme").onclick = () => { theme = themes[(themes.indexOf(theme) + 1) % 3]; store.set("theme", theme); applyTheme(); };
+applyTheme();
+
+/* ---------- mobile nav ---------- */
+$("#menu").onclick = () => document.body.classList.add("nav-open");
+$("#scrim").onclick = () => document.body.classList.remove("nav-open");
+
+let C, P = {}, ORDER = [], PARTOF = {};
+const PART_INFO = {
+  start: ["0", "Start here", "Assumptions, files, and how the course works."],
+  p1: ["1", "Role and gaps", "What an AI FDE does, your skill gaps, and which job titles to search."],
+  p2: ["2", "6-week plan", "42 days. Each day: learn, build, job search, and a 5-question quiz."],
+  p3: ["3", "Study notes", "16 lessons with analogies, code, mistakes, exercises, and interview Q&A."],
+  p4: ["4", "Portfolio projects", "DocuAsk (RAG with citations) and TicketPilot (support agent with approvals)."],
+  p5: ["5", "Interview prep", "Decomposition, coding, system design, role-play, STAR stories."],
+  p6: ["6", "Job search kit", "Resume, LinkedIn, outreach templates, tracker, and weekly checklist."],
+  p7: ["7", "Quick revision", "One cheat sheet per week and 100 flashcards."]
+};
+const FILEMAP = {};
+
+/* ---------- markdown ---------- */
+marked.use({ gfm: true, breaks: false });
+function slugify(t) { return t.toLowerCase().replace(/<[^>]+>/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 50) || "s"; }
+function md(src) { return marked.parse(src || ""); }
+function mdInline(src) { return marked.parseInline(src || ""); }
+
+const REVEAL = /^(sample answer|solution|fixed code|the \d+ bugs|hints?|clarifying questions|a great response|model answer|answer)\b/i;
+function labelOf(p) {
+  if (!p || p.tagName !== "P") return null;
+  const f = p.firstElementChild;
+  if (!f || f.tagName !== "STRONG" || p.firstChild !== f) return null;
+  const rest = p.textContent.slice(f.textContent.length).trim();
+  return { text: f.textContent.replace(/[:.]\s*$/, "").trim(), rest };
+}
+function isHeading(n) { return n && /^H[1-5]$/.test(n.tagName); }
+
+function enhance(root) {
+  // tables
+  $$("table", root).forEach(t => { if (!t.parentElement.classList.contains("tbl")) { const w = document.createElement("div"); w.className = "tbl"; t.replaceWith(w); w.appendChild(t); } });
+  // code
+  $$("pre > code", root).forEach(code => {
+    const pre = code.parentElement;
+    if (pre.parentElement.classList.contains("codewrap")) return;
+    const m = (code.className || "").match(/language-([\w+-]+)/);
+    const lang = m ? m[1] : "";
+    if (lang && window.hljs) { try { if (hljs.getLanguage(lang)) hljs.highlightElement(code); } catch {} }
+    const wrap = document.createElement("div"); wrap.className = "codewrap";
+    const bar = document.createElement("div"); bar.className = "codebar";
+    bar.innerHTML = `<span>${esc(lang || "text")}</span><button class="copy" type="button">Copy</button>`;
+    pre.replaceWith(wrap); wrap.append(bar, pre);
+    bar.querySelector(".copy").onclick = e => {
+      const b = e.currentTarget, text = code.textContent;
+      const ok = () => { b.textContent = "Copied"; setTimeout(() => b.textContent = "Copy", 1400); };
+      try { navigator.clipboard.writeText(text).then(ok, () => selectText(code)); } catch { selectText(code); }
+    };
+  });
+  // links
+  $$("a[href]", root).forEach(a => {
+    const h = a.getAttribute("href");
+    const f = h.match(/^(0\d-[\w-]+\.md|README\.md)/);
+    if (f && FILEMAP[f[1]]) a.setAttribute("href", "#" + FILEMAP[f[1]]);
+    else if (/^https?:/.test(h)) { a.target = "_blank"; a.rel = "noopener"; }
+  });
+  // "Done when" highlight
+  $$("strong", root).forEach(s => { if (/^done when/i.test(s.textContent)) s.classList.add("donewhen"); });
+  // reveal blocks: bold label paragraph + following siblings until next heading/label
+  $$("p", root).forEach(p => {
+    if (!p.isConnected) return;
+    const L = labelOf(p);
+    if (!L || !REVEAL.test(L.text)) return;
+    const det = document.createElement("details"); det.className = "reveal";
+    det.innerHTML = `<summary><span class="rl">${esc(L.text)}</span></summary>`;
+    const parent = p.parentNode;
+    let n = p.nextElementSibling;
+    parent.insertBefore(det, p);
+    if (L.rest) { p.firstElementChild.remove(); det.appendChild(p); } else p.remove();
+    while (n && !isHeading(n) && !(labelOf(n)) && !(n.tagName === "HR")) { const nx = n.nextElementSibling; det.appendChild(n); n = nx; }
+  });
+  // heading ids
+  const used = {};
+  $$("h2,h3,h4", root).forEach(h => { let id = slugify(h.textContent); used[id] = (used[id] || 0) + 1; if (used[id] > 1) id += "-" + used[id]; h.id = "h-" + id; });
+}
+function selectText(el) { try { const r = document.createRange(); r.selectNodeContents(el); const s = getSelection(); s.removeAllRanges(); s.addRange(r); } catch {} }
+
+/* ---------- nav ---------- */
+function pageLabel(p) {
+  if (p.kind === "day") return `<span class="lbl">Day ${p.day}<small>${esc(p.topic)}</small></span>`;
+  if (p.kind === "lesson") return `<span class="lbl">${esc(p.topic)}<small>Lesson ${p.lesson}</small></span>`;
+  return `<span class="lbl">${esc(p.title)}</span>`;
+}
+function item(id) { const p = P[id]; return `<a class="item${done.has(id) ? " done" : ""}" href="#${id}" data-id="${id}"><span class="dot"></span>${pageLabel(p)}</a>`; }
+function buildTree() {
+  let h = `<div class="top"><a class="item" href="#home" data-id="home"><span class="dot"></span><span class="lbl">Home</span></a>${item("about")}</div>
+    <div class="gtitle">No laptop? Pocket mode</div>
+    <div class="top"><a class="item" href="#commute" data-id="commute"><span class="dot"></span><span class="lbl">Commute session<small>10 minutes of mixed drills</small></span></a>
+    <a class="item" href="#pocket" data-id="pocket"><span class="dot"></span><span class="lbl">Pocket lessons<small>Bites, drills, audio, speaking</small></span></a></div>
+    <div class="gtitle">Full course</div>`;
+  for (const n of C.nav) {
+    h += `<details class="part" data-part="${n.part}"><summary><span class="pnum">${n.num}</span>${esc(n.title)}</summary><div>`;
+    for (const g of n.groups) {
+      if (!g.ids.length) continue;
+      if (n.part === "p2" && g.week) {
+        h += `<details class="wk" data-week="${g.week}"><summary>${esc(g.title)}</summary><div>${g.ids.map(item).join("")}</div></details>`;
+      } else if (g.title) {
+        h += `<div class="gtitle">${esc(g.title.replace(/^Project \d+:\s*/, ""))}</div>` + g.ids.map(item).join("");
+      } else h += g.ids.map(item).join("");
+    }
+    h += `</div></details>`;
+  }
+  $("#tree").innerHTML = h;
+}
+function markTree(id) {
+  $$("#tree a.item").forEach(a => { a.classList.toggle("active", a.dataset.id === id); a.classList.toggle("done", done.has(a.dataset.id)); });
+  const a = $(`#tree a.item[data-id="${CSS.escape(id)}"]`);
+  if (a) { let d = a.parentElement.closest("details"); while (d) { d.open = true; d = d.parentElement.closest("details"); } }
+  const days = C.pages.filter(p => p.kind === "day");
+  const n = days.filter(p => done.has(p.id)).length;
+  $("#meter").style.width = (n / days.length * 100) + "%";
+  $("#meterlbl").textContent = `${n} / ${days.length}`;
+}
+
+/* ---------- router ---------- */
+function route() {
+  const id = decodeURIComponent((location.hash || "#home").slice(1)) || "home";
+  document.body.classList.remove("nav-open");
+  $("#q").value && id !== "search" && ($("#q").value = "");
+  const pm = id.match(/^pocket-(\d+)$/);
+  let tab = id;
+  if (id === "today") { const nd = nextDay(); location.replace("#" + nd.id); return; }
+  if (id === "commute") renderCommute();
+  else if (id === "pocket") renderPocketHub();
+  else if (pm && C.pocket[pm[1]]) { renderPocketLesson(+pm[1]); tab = "pocket"; }
+  else if (id === "home" || !P[id]) { renderHome(); tab = "home"; }
+  else { store.set("last", id); P[id].kind === "flashcards" ? renderCards(id) : renderPage(id); if (P[id].kind === "day") tab = "today"; }
+  $$("#tabbar a").forEach(a => a.classList.toggle("on", a.dataset.tab === tab));
+  markTree(pm ? "pocket" : (P[id] || ["commute", "pocket"].includes(id)) ? id : "home");
+  window.scrollTo(0, 0);
+  updateBar();
+}
+window.addEventListener("hashchange", route);
+
+/* ---------- home ---------- */
+function nextDay() { return C.pages.find(p => p.kind === "day" && !done.has(p.id)) || P["day-42"]; }
+function renderHome() {
+  $("#toptitle").textContent = "Frontend to FDE";
+  $("#toc").innerHTML = "";
+  document.querySelector(".content").classList.add("wide");
+  const days = C.pages.filter(p => p.kind === "day"), lessons = C.pages.filter(p => p.kind === "lesson");
+  const dn = days.filter(p => done.has(p.id)).length, ln = lessons.filter(p => done.has(p.id)).length;
+  const known = C.cards.filter(c => (boxes[c.n] || 0) >= 3).length;
+  let qr = 0, qt = 0; Object.values(quiz).forEach(arr => arr.forEach(v => { if (v != null) { qt++; if (v) qr++; } }));
+  const nd = nextDay(), last = store.get("last", null);
+  const weeks = C.nav.find(n => n.part === "p2").groups.filter(g => g.week);
+  const goal = (nd.md.match(/\*\*Learning goal:\*\*\s*(.+)/) || [])[1] || "";
+  let h = `<div class="home">
+  <section class="hero">
+    <div class="eyebrow">6-week course<span class="sep">/</span>India and remote<span class="sep">/</span>7 hours a day</div>
+    <h1>From frontend developer to <em>AI Forward Deployed Engineer</em></h1>
+    <p>One day at a time. Read the lesson, build the project piece, apply to jobs, then test yourself with the quiz. Answers stay hidden until you try to recall them.</p>
+    <div class="cta"><a class="btn primary lg" href="#${nd.id}">Start Day ${nd.day}</a>${last && P[last] && last !== nd.id ? `<a class="btn lg" href="#${last}">Continue: ${esc(P[last].kind === "lesson" ? P[last].topic : P[last].title)}</a>` : ""}<a class="btn lg" href="#flashcards">Flashcards</a></div>
+  </section>
+  <section class="stats">
+    <div class="stat"><div class="n">${dn}<small> / ${days.length}</small></div><div class="meter"><i style="width:${dn / days.length * 100}%"></i></div><div class="k">Days done</div></div>
+    <div class="stat"><div class="n">${ln}<small> / ${lessons.length}</small></div><div class="meter"><i style="width:${ln / lessons.length * 100}%"></i></div><div class="k">Lessons done</div></div>
+    <div class="stat"><div class="n">${known}<small> / ${C.cards.length}</small></div><div class="meter"><i style="width:${known / C.cards.length * 100}%"></i></div><div class="k">Flashcards known</div></div>
+    <div class="stat"><div class="n">${qt ? Math.round(qr / qt * 100) + "%" : "–"}</div><div class="meter"><i style="width:${qt ? qr / qt * 100 : 0}%"></i></div><div class="k">Quiz recall (${qr} of ${qt} marked right)</div></div>
+  </section>
+  <section>
+    <div class="sect-h"><h2>Next up</h2><span>Week ${nd.week}</span></div>
+    <div class="today">
+      <div class="l"><div class="eyebrow">Day ${nd.day}</div><h3>${esc(nd.topic)}</h3><p>${mdInline(goal)}</p><div><a class="btn primary" href="#${nd.id}">Open Day ${nd.day}</a></div></div>
+      <div class="r"><div class="tag" style="color:var(--muted)">Daily split · 7 hours</div>
+        <div class="split"><i style="flex:40;background:var(--accent)"></i><i style="flex:40;background:var(--indigo)"></i><i style="flex:20;background:var(--amber)"></i></div>
+        <div class="legend"><div><i style="background:var(--accent)"></i>Learn<b>2h50m</b></div><div><i style="background:var(--indigo)"></i>Build<b>2h50m</b></div><div><i style="background:var(--amber)"></i>Job search and interviews<b>1h20m</b></div></div>
+        <div class="recall">From Week 2: 5 applications and 3 outreach messages a day.</div></div>
+    </div>
+  </section>
+  ${goSection(nd)}
+  <section>
+    <div class="sect-h"><h2>The 6 weeks</h2><span>Filled squares are days you marked done</span></div>
+    <div class="weeks">${weeks.map(g => {
+      const ids = g.ids.filter(i => P[i].kind === "day");
+      const t = g.title.replace(/\s*\(Days.*\)/, "").replace(/^Week \d+:\s*/, "");
+      return `<div class="wrow"><a class="wt" href="#week-${g.week}" style="text-decoration:none;color:inherit"><b>Week ${g.week}</b><small>${esc(t)}</small></a><div class="days">${ids.map(i => `<a class="dt${done.has(i) ? " done" : ""}${i === nd.id ? " cur" : ""}${P[i].day % 7 === 0 ? " light" : ""}" href="#${i}" title="Day ${P[i].day}: ${esc(P[i].topic)}">${P[i].day}</a>`).join("")}</div></div>`;
+    }).join("")}</div>
+  </section>
+  <section>
+    <div class="sect-h"><h2>Lessons</h2><span>Each one: explain, analogy, concepts, code, mistakes, exercise, interview</span></div>
+    <div class="lgrid">${lessons.map(p => `<a class="lt${done.has(p.id) ? " done" : ""}" href="#${p.id}"><small>Lesson ${p.lesson} · ${p.min} min</small><span>${esc(p.topic)}</span></a>`).join("")}</div>
+  </section>
+  <section>
+    <div class="sect-h"><h2>All parts</h2></div>
+    <div class="parts">${["start", "p1", "p2", "p3", "p4", "p5", "p6", "p7"].map(k => {
+      const first = k === "start" ? "about" : firstOf(k);
+      const [n, t, d] = PART_INFO[k];
+      return `<a class="pc" href="#${first}"><span class="pn2">${k === "start" ? "START" : "PART " + n}</span><b>${t}</b><span>${d}</span></a>`;
+    }).join("")}</div>
+  </section></div>`;
+  $("#view").innerHTML = h;
+  const ps = $("#playsum"); if (ps) ps.onclick = () => window.__fdePlaySummaries(false);
+}
+function firstOf(part) { const n = C.nav.find(x => x.part === part); for (const g of n.groups) if (g.ids.length) return g.ids[0]; }
+
+/* ---------- page ---------- */
+const SEC_KIND = [[/simple explanation/i, "explain", "Explain"], [/frontend analogy/i, "analogy", "Analogy"], [/key concepts/i, "concepts", "Concepts"],
+  [/working code|worked example/i, "code", "Code"], [/common mistakes/i, "mistakes", "Mistakes"], [/hands-on/i, "exercise", "Exercise"],
+  [/practice problems/i, "practice", "Practice"], [/interview questions/i, "interview", "Interview"]];
+function crumbs(p) {
+  const pi = PART_INFO[p.part];
+  const parts = [p.part === "start" ? "Start here" : `Part ${pi[0]} · ${pi[1]}`];
+  if (p.kind === "day") parts.push(`Week ${p.week}`);
+  else if (p.group) parts.push(p.group.replace(/^Project \d+:\s*/, "").replace(/\s—.*$/, ""));
+  return parts.map(esc).join('<span class="sep">/</span>');
+}
+function renderPage(id) {
+  const p = P[id];
+  const content = document.querySelector(".content");
+  content.classList.toggle("wide", false);
+  const title = p.kind === "lesson" ? p.topic : p.kind === "day" ? p.topic : p.title;
+  $("#toptitle").textContent = p.kind === "day" ? `Day ${p.day}` : p.kind === "lesson" ? `Lesson ${p.lesson}` : p.title;
+  const pre = p.kind === "day" ? `Day ${p.day}` : p.kind === "lesson" ? `Lesson ${p.lesson}` : "";
+  let h = `<article class="page"><div class="eyebrow">${crumbs(p)}</div>
+    <h1 class="ptitle">${pre ? `<span style="color:var(--muted)">${pre}.</span> ` : ""}${esc(title)}</h1>
+    <div class="pmeta"><span class="chip">${p.min} min read</span>${done.has(id) ? `<span class="chip ok">Done</span>` : ""}${p.kind === "lesson" ? `<span class="chip">5 interview questions</span>` : ""}${p.quiz && p.quiz.length ? `<span class="chip">${p.quiz.length}-question quiz</span>` : ""}</div>
+    ${onTheGo(p)}
+    <div class="prose" id="body"></div>`;
+  h += `<div id="extra"></div><div class="pfoot">
+    <div class="donebox"><div><b>${done.has(id) ? "You marked this done." : "Finished this page?"}</b><div class="recall">${p.kind === "day" ? "Mark the day done after you finish the quiz." : "Your progress stays in this browser."}</div></div>
+    <button class="btn ${done.has(id) ? "" : "primary"}" id="donebtn" type="button">${done.has(id) ? "Mark as not done" : "Mark as done"}</button></div>
+    ${pn(id)}</div></article>`;
+  $("#view").innerHTML = h;
+  const body = $("#body");
+  body.innerHTML = md(p.md);
+  enhance(body);
+  if (p.kind === "day") dayBlocks(body);
+  if (p.kind === "lesson") lessonSteps(body, p);
+  if (p.quiz && p.quiz.length) renderQuiz(p);
+  $("#donebtn").onclick = () => { done.has(id) ? done.delete(id) : done.add(id); saveDone(); renderPage(id); markTree(id); };
+  const lb = $("#listenpage");
+  if (lb) lb.onclick = () => play([{ title: $("#toptitle").textContent + ": " + title, text: extractSpeech(body) }]);
+  buildToc();
+}
+function pn(id) {
+  const i = ORDER.indexOf(id), a = ORDER[i - 1], b = ORDER[i + 1];
+  const nm = x => { const q = P[x]; return q.kind === "day" ? `Day ${q.day}: ${q.topic}` : q.kind === "lesson" ? `Lesson ${q.lesson}: ${q.topic}` : q.title; };
+  return `<nav class="pn">${a ? `<a href="#${a}"><small>Previous</small><span>${esc(nm(a))}</span></a>` : ""}${b ? `<a class="next" href="#${b}"><small>Next</small><span>${esc(nm(b))}</span></a>` : ""}</nav>`;
+}
+
+/* day: Learning goal / Learn / Build / Job search blocks */
+function dayBlocks(body) {
+  const kinds = [[/^learning goal/i, "goal", "Learning goal"], [/^learn/i, "learn", "Learn"], [/^build/i, "build", "Build"], [/^job search/i, "job", "Job search"]];
+  const kids = Array.from(body.children);
+  let cur = null;
+  for (const n of kids) {
+    const L = labelOf(n);
+    const k = L && kinds.find(x => x[0].test(L.text));
+    if (k) {
+      cur = document.createElement("section");
+      cur.className = k[1] === "goal" ? "goal" : "block " + k[1];
+      const t = (L.text.match(/\(([^)]+)\)/) || [])[1] || "";
+      const head = document.createElement("div"); head.className = "bh";
+      head.innerHTML = `<span class="tag">${k[2]}</span>${t ? `<span class="time">${esc(t)}</span>` : ""}`;
+      n.before(cur); cur.appendChild(head);
+      n.firstElementChild.remove();
+      if (n.textContent.trim()) { n.innerHTML = n.innerHTML.replace(/^\s*:?\s*/, ""); cur.appendChild(n); } else n.remove();
+    } else if (cur && !isHeading(n)) cur.appendChild(n);
+    else cur = null;
+  }
+}
+
+/* quiz with recall marks */
+function renderQuiz(p) {
+  const st = quiz[p.id] || [];
+  const right = st.filter(v => v === true).length, marked = st.filter(v => v != null).length;
+  let h = `<section class="quiz" id="h-self-check-quiz"><div class="quiz-h"><h3>Self-check quiz</h3><span class="score">${marked ? `${right} / ${p.quiz.length} right` : "Answer in your head first, then reveal"}</span></div><ol>`;
+  p.quiz.forEach((q, i) => {
+    h += `<li><div class="q"><span>${mdInline(q.q)}</span></div>
+      <div class="a" hidden id="qa-${i}">${mdInline(q.a || "No answer in the source.")}</div>
+      <div class="row"><button class="btn" type="button" data-show="${i}">Show answer</button>
+      <button class="btn good${st[i] === true ? " on" : ""}" type="button" data-mark="${i}" data-v="1">I knew it</button>
+      <button class="btn bad${st[i] === false ? " on" : ""}" type="button" data-mark="${i}" data-v="0">I missed it</button></div></li>`;
+  });
+  h += `</ol></section>`;
+  const ex = $("#extra"); ex.innerHTML = h;
+  $$("[data-show]", ex).forEach(b => b.onclick = () => { const a = $("#qa-" + b.dataset.show); a.hidden = !a.hidden; b.textContent = a.hidden ? "Show answer" : "Hide answer"; });
+  $$("[data-mark]", ex).forEach(b => b.onclick = () => {
+    const arr = quiz[p.id] || []; const i = +b.dataset.mark, v = b.dataset.v === "1";
+    arr[i] = arr[i] === v ? null : v; quiz[p.id] = arr; store.set("quiz", quiz);
+    const y = window.scrollY; renderQuiz(p); $("#qa-" + i).hidden = false; window.scrollTo(0, y);
+  });
+}
+
+/* lesson stepper */
+function lessonSteps(body, p) {
+  const secs = []; let cur = null;
+  for (const n of Array.from(body.children)) {
+    if (n.tagName === "H3") { cur = { title: n.textContent, nodes: [] }; secs.push(cur); n.remove(); }
+    else { if (!cur) { cur = { title: "Introduction", nodes: [] }; secs.push(cur); } cur.nodes.push(n); }
+  }
+  body.innerHTML = "";
+  const kindOf = t => (SEC_KIND.find(k => k[0].test(t)) || [null, "other", t.length > 16 ? t.slice(0, 14) + "…" : t]);
+  // solutions
+  const sols = p.solutions || [];
+  const secEls = secs.map((s, i) => {
+    const [, k, short] = kindOf(s.title);
+    const el = document.createElement("section"); el.className = "sec"; el.dataset.k = k; el.dataset.i = i;
+    el.innerHTML = `<div class="sec-h"><span class="tag">${esc(short)}</span><h2 class="sec-title" id="h-sec-${i}">${esc(s.title)}</h2></div><div class="sec-body prose"></div>`;
+    const sb = el.querySelector(".sec-body"); s.nodes.forEach(n => sb.appendChild(n));
+    return el;
+  });
+  const exIdx = secs.findIndex(s => /hands-on/i.test(s.title));
+  const prIdx = secs.findIndex(s => /practice problems/i.test(s.title));
+  sols.forEach(s => {
+    const target = (prIdx >= 0 && /problem/i.test(s.t)) ? prIdx : exIdx;
+    if (target < 0) return;
+    const d = document.createElement("details"); d.className = "reveal solution";
+    d.innerHTML = `<summary><span class="rl">Solution: ${esc(s.t)}</span></summary>` + md(s.md);
+    secEls[target].querySelector(".sec-body").appendChild(d);
+    enhance(d);
+  });
+  const nav = document.createElement("div"); nav.className = "steps";
+  nav.innerHTML = `<div class="steps-in">${secs.map((s, i) => `<button class="step" type="button" data-i="${i}"><b>${i + 1}</b>${esc(kindOf(s.title)[2])}</button>`).join("")}<button class="step all" type="button" data-i="all">Show all</button></div>`;
+  body.before(nav);
+  secEls.forEach(e => body.appendChild(e));
+  secEls.forEach((e, i) => {
+    const f = document.createElement("div"); f.className = "sec-nav";
+    f.innerHTML = (i > 0 ? `<button class="btn" type="button" data-go="${i - 1}">Back: ${esc(kindOf(secs[i - 1].title)[2])}</button>` : "<span></span>") +
+      (i < secs.length - 1 ? `<button class="btn primary" type="button" data-go="${i + 1}">Next: ${esc(kindOf(secs[i + 1].title)[2])}</button>` : "");
+    e.appendChild(f);
+  });
+  const key = "sec." + p.id;
+  const show = (i, scroll) => {
+    const all = i === "all";
+    secEls.forEach((e, j) => { e.hidden = !all && j !== i; e.querySelector(".sec-nav").hidden = all; });
+    $$(".step", nav).forEach(b => b.classList.toggle("on", String(b.dataset.i) === String(i)));
+    store.set(key, i);
+    buildToc();
+    if (scroll) { const y = nav.getBoundingClientRect().top + window.scrollY - 8; if (window.scrollY > y) window.scrollTo(0, y); }
+    const on = $(".step.on", nav); if (on) on.scrollIntoView({ block: "nearest", inline: "nearest" });
+  };
+  $$(".step", nav).forEach(b => b.onclick = () => show(b.dataset.i === "all" ? "all" : +b.dataset.i, true));
+  $$("[data-go]", body).forEach(b => b.onclick = () => show(+b.dataset.go, true));
+  let saved = store.get(key, 0); if (saved !== "all" && !(saved < secs.length)) saved = 0;
+  show(saved, false);
+}
+
+/* table of contents */
+function buildToc() {
+  const hs = $$("#view h2, #view h3, #view h4").filter(h => h.id && !h.closest("[hidden]") && !h.closest("details") && !h.classList.contains("ptitle"));
+  if (hs.length < 2) { $("#toc").innerHTML = ""; return; }
+  const levels = [...new Set(hs.map(h => +h.tagName[1]))].sort().slice(0, 2);
+  const list = hs.filter(h => levels.includes(+h.tagName[1]));
+  $("#toc").innerHTML = `<h4>On this page</h4>` + list.map(h => `<a href="#" data-t="${h.id}" class="${+h.tagName[1] === levels[1] ? "l4" : ""}">${esc(h.textContent)}</a>`).join("");
+  $$("#toc a").forEach(a => a.onclick = e => { e.preventDefault(); const t = document.getElementById(a.dataset.t); if (t) t.scrollIntoView({ behavior: "smooth", block: "start" }); });
+}
+function updateBar() {
+  const h = document.documentElement, max = h.scrollHeight - innerHeight;
+  $("#readbar").style.width = (max > 0 ? Math.min(100, scrollY / max * 100) : 0) + "%";
+  const links = $$("#toc a"); if (!links.length) return;
+  let on = null; for (const a of links) { const t = document.getElementById(a.dataset.t); if (t && t.getBoundingClientRect().top < 120) on = a; }
+  links.forEach(a => a.classList.toggle("on", a === on));
+}
+window.addEventListener("scroll", updateBar, { passive: true });
+
+/* ---------- flashcards ---------- */
+let fc = { topic: "All", queue: [], i: 0, flipped: false };
+function deck() { return C.cards.filter(c => fc.topic === "All" || c.topic === fc.topic); }
+function buildQueue() {
+  const d = deck().slice();
+  for (let i = d.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [d[i], d[j]] = [d[j], d[i]]; }
+  d.sort((a, b) => (boxes[a.n] || 0) - (boxes[b.n] || 0));
+  fc.queue = d; fc.i = 0; fc.flipped = false;
+}
+function renderCards(id) {
+  $("#toptitle").textContent = "Flashcards"; $("#toc").innerHTML = "";
+  document.querySelector(".content").classList.add("wide");
+  if (!fc.queue.length) buildQueue();
+  const topics = ["All", ...new Set(C.cards.map(c => c.topic))];
+  const d = deck();
+  const cnt = b => d.filter(c => { const x = boxes[c.n] || 0; return b === 0 ? x === 0 : b === 1 ? (x > 0 && x < 3) : x >= 3; }).length;
+  const c = fc.queue[fc.i];
+  let h = `<div class="fc"><div class="fc-top"><div><div class="eyebrow">Part 7 · Quick revision</div><h1>Flashcards</h1></div>
+    <div class="boxes"><span><b>${cnt(0)}</b> new</span><span><b>${cnt(1)}</b> learning</span><span><b>${cnt(2)}</b> known</span></div></div>
+    <div class="topics">${topics.map(t => `<button type="button" class="${t === fc.topic ? "on" : ""}" data-t="${esc(t)}">${esc(t)}</button>`).join("")}</div>`;
+  if (!c) h += `<div class="card"><div class="cq">You finished this deck.</div><div class="hint">Shuffle to go again. Cards you missed come first.</div></div>`;
+  else h += `<div class="card${fc.flipped ? " flipped" : ""}" id="card" tabindex="0" role="button" aria-label="Flip card">
+      <div class="ct"><span>${esc(c.topic)}</span><span>Card ${c.n}</span></div>
+      <div class="cq">${mdInline(c.q)}</div>
+      ${fc.flipped ? `<div class="ca">${md(c.a)}</div>` : `<div class="hint">Say the answer out loud, then tap the card or press <span class="kbd">Space</span>.</div>`}</div>
+    <div class="fc-act">
+      <button class="again" type="button" data-r="0" ${fc.flipped ? "" : "disabled"}>Again<small>Missed it · <span class="kbd">1</span></small></button>
+      <button class="hard" type="button" data-r="1" ${fc.flipped ? "" : "disabled"}>Hard<small>Partly · <span class="kbd">2</span></small></button>
+      <button class="got" type="button" data-r="2" ${fc.flipped ? "" : "disabled"}>Got it<small>Knew it · <span class="kbd">3</span></small></button></div>`;
+  h += `<div class="fc-foot"><span>${Math.min(fc.i + 1, fc.queue.length)} of ${fc.queue.length} in this round</span><span><button class="btn" type="button" id="shuffle">Shuffle and restart</button> <button class="btn" type="button" id="reset">Reset progress</button></span></div>
+    <p class="recall">Review schedule: new cards today, then on day 3, day 7 and day 14. "Got it" three times marks a card as known.</p></div>`;
+  $("#view").innerHTML = h;
+  $$(".topics button").forEach(b => b.onclick = () => { fc.topic = b.dataset.t; buildQueue(); renderCards(id); });
+  const card = $("#card"); if (card) card.onclick = () => { fc.flipped = !fc.flipped; renderCards(id); $("#card") && $("#card").focus(); };
+  $$(".fc-act button").forEach(b => b.onclick = () => rate(+b.dataset.r, id));
+  $("#shuffle").onclick = () => { buildQueue(); renderCards(id); };
+  const rb = $("#reset"); rb.onclick = () => {
+    if (rb.dataset.armed) { boxes = {}; store.set("cards", boxes); buildQueue(); renderCards(id); }
+    else { rb.dataset.armed = "1"; rb.textContent = "Click again to reset"; setTimeout(() => { if (rb.isConnected) { delete rb.dataset.armed; rb.textContent = "Reset progress"; } }, 3000); }
+  };
+  markTree(id);
+}
+function rate(r, id) {
+  const c = fc.queue[fc.i]; if (!c || !fc.flipped) return;
+  const b = boxes[c.n] || 0;
+  boxes[c.n] = r === 0 ? 1 : r === 1 ? Math.max(1, b) : b + 1;
+  store.set("cards", boxes);
+  if (r === 0) fc.queue.push(c);
+  fc.i++; fc.flipped = false; renderCards(id);
+}
+document.addEventListener("keydown", e => {
+  if (e.target.matches("input, textarea")) return;
+  if (location.hash === "#flashcards") {
+    if (e.key === " ") { e.preventDefault(); fc.flipped = !fc.flipped; renderCards("flashcards"); }
+    else if (["1", "2", "3"].includes(e.key)) rate(+e.key - 1, "flashcards");
+    return;
+  }
+});
+
+/* ---------- search ---------- */
+let INDEX = null;
+function plain(s) { return s.replace(/<[^>]+>/g, " ").replace(/[`*#>|_\[\]()]/g, " ").replace(/\s+/g, " "); }
+$("#q").addEventListener("input", () => {
+  const q = $("#q").value.trim();
+  if (q.length < 2) { if (!location.hash || location.hash === "#search") route(); else route(); return; }
+  if (!INDEX) INDEX = C.pages.map(p => ({ p, t: (p.kind === "day" ? `Day ${p.day} ${p.topic}` : p.kind === "lesson" ? `Lesson ${p.lesson} ${p.topic}` : p.title).toLowerCase(), x: plain(p.md + " " + (p.quiz || []).map(z => z.q + " " + (z.a || "")).join(" ") + " " + (p.solutions || []).map(z => z.md).join(" ")) }));
+  const ql = q.toLowerCase(), words = ql.split(/\s+/);
+  const res = [];
+  for (const r of INDEX) {
+    const xl = r.x.toLowerCase();
+    if (!words.every(w => r.t.includes(w) || xl.includes(w))) continue;
+    let score = (r.t.includes(ql) ? 100 : 0) + words.filter(w => r.t.includes(w)).length * 10;
+    let hits = 0, k = -1; while ((k = xl.indexOf(words[0], k + 1)) >= 0 && hits < 50) hits++;
+    score += hits;
+    const at = Math.max(0, xl.indexOf(words[0]) - 70);
+    const snip = r.x.slice(at, at + 200);
+    res.push({ r, score, snip });
+  }
+  res.sort((a, b) => b.score - a.score);
+  const re = new RegExp("(" + words.map(w => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") + ")", "gi");
+  document.querySelector(".content").classList.remove("wide");
+  $("#toc").innerHTML = "";
+  $("#view").innerHTML = `<div class="page"><div class="eyebrow">Search</div><h1 class="ptitle">${res.length} result${res.length === 1 ? "" : "s"} for “${esc(q)}”</h1><div class="results">${res.slice(0, 60).map(({ r, snip }) => {
+    const p = r.p, nm = p.kind === "day" ? `Day ${p.day}: ${p.topic}` : p.kind === "lesson" ? `Lesson ${p.lesson}: ${p.topic}` : p.title;
+    return `<a class="res" href="#${p.id}"><small>${esc(PART_INFO[p.part][1])}</small><b>${esc(nm)}</b><span>…${snip.split(re).map((s, i) => i % 2 ? `<mark>${esc(s)}</mark>` : esc(s)).join("")}…</span></a>`;
+  }).join("") || `<p class="empty">No page matches. Try fewer or shorter words.</p>`}</div></div>`;
+  $$("#view a.res").forEach(a => a.addEventListener("click", () => { $("#q").value = ""; if (a.getAttribute("href") === location.hash) route(); }));
+});
+
+/* ================= POCKET MODE ================= */
+let drillStats = store.get("drills", {});
+let biteSeen = store.get("bites", {});
+let spoken = store.get("speak", {});
+const saveDrills = () => store.set("drills", drillStats);
+const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+function setChrome(title) {
+  $("#toptitle").textContent = title; $("#toc").innerHTML = "";
+  document.querySelector(".content").classList.add("wide");
+}
+function hl(code, lang) {
+  const l = { ts: "typescript", js: "javascript", sh: "bash" }[lang] || lang;
+  try { if (l && window.hljs && hljs.getLanguage(l)) return hljs.highlight(code, { language: l, ignoreIllegals: true }).value; } catch {}
+  return esc(code);
+}
+const codeBlock = (code, lang) => `<pre class="mini"><code>${hl(code, lang)}</code></pre>`;
+function lessonsOfDay(p) { return [...new Set((p.md.match(/Lesson (\d+)/g) || []).map(s => +s.split(" ")[1]))].filter(n => C.pocket[n]).sort((a, b) => a - b); }
+function unlocked() {
+  const nd = nextDay(), set = new Set();
+  C.pages.filter(p => p.kind === "day" && p.day <= nd.day).forEach(p => lessonsOfDay(p).forEach(n => set.add(n)));
+  C.pages.filter(p => p.kind === "lesson" && done.has(p.id)).forEach(p => set.add(p.lesson));
+  if (!set.size) set.add(1);
+  return [...set].filter(n => C.pocket[n]).sort((a, b) => a - b);
+}
+function lp(n) {
+  const pk = C.pocket[n];
+  const mastered = pk.drills.filter((_, i) => ((drillStats[n + "-" + i] || {}).s || 0) >= 2).length;
+  return { bites: Math.min(biteSeen[n] || 0, pk.bites.length), nb: pk.bites.length, mastered, nd: pk.drills.length };
+}
+const rng = list => list.length ? (list.length === 1 ? `Lesson ${list[0]}` : `Lessons ${list[0]}–${list[list.length - 1]}`) : "";
+
+/* home + page hooks */
+function goSection(nd) {
+  if (!C.pocket || !Object.keys(C.pocket).length) return "";
+  const ls = lessonsOfDay(nd);
+  return `<section><div class="sect-h"><h2>No laptop today?</h2><span>Learn on the phone while you travel</span></div>
+  <div class="gocard">
+    <a class="go" href="#commute"><span class="tag">10 minutes</span><b>Commute session</b><span>Mixed drills and flashcards from ${rng(unlocked())}. Missed items come back first.</span></a>
+    ${ls.length ? `<a class="go" href="#pocket-${ls[0]}"><span class="tag">Day ${nd.day}</span><b>Pocket: Lesson ${ls.join(", ")}</b><span>Swipe the concept bites, then do 15 drills. No typing needed.</span></a>` : `<a class="go" href="#pocket"><span class="tag">16 lessons</span><b>Pocket lessons</b><span>Concept bites, drills, audio, and speaking practice.</span></a>`}
+    ${TTS.ok ? `<button class="go" type="button" id="playsum"><span class="tag">Audio</span><b>Listen to summaries</b><span>Hands-free audio of ${rng(unlocked())}, about 3 minutes each.</span></button>` : ""}
+  </div></section>`;
+}
+function onTheGo(p) {
+  if (!C.pocket) return "";
+  const listen = TTS.ok ? `<button class="btn" type="button" id="listenpage">Listen to this page</button>` : "";
+  if (p.kind === "day") {
+    const ls = lessonsOfDay(p);
+    return `<div class="onthego"><span class="tag">On the go</span>${ls.map(n => `<a class="btn" href="#pocket-${n}">Pocket: Lesson ${n}</a>`).join("")}${listen}</div>`;
+  }
+  if (p.kind === "lesson" && C.pocket[p.lesson]) return `<div class="onthego"><span class="tag">On the go</span><a class="btn primary" href="#pocket-${p.lesson}">Pocket version</a>${listen}</div>`;
+  return listen ? `<div class="onthego"><span class="tag">Hands free</span>${listen}</div>` : "";
+}
+
+/* ---------- text to speech ---------- */
+const TTS = { ok: "speechSynthesis" in window && "SpeechSynthesisUtterance" in window, q: [], qi: 0, si: 0, on: false, tok: 0, rate: store.get("rate", 1) };
+const RATES = [0.85, 1, 1.15, 1.3, 1.5];
+function voicesEn() { try { return speechSynthesis.getVoices().filter(v => /^en/i.test(v.lang)); } catch { return []; } }
+function pickVoice() {
+  const vs = voicesEn(), saved = store.get("voice", null);
+  return vs.find(v => v.name === saved) || vs.find(v => /en[-_]IN/i.test(v.lang)) || vs.find(v => /en[-_]GB/i.test(v.lang)) || vs.find(v => /en[-_]US/i.test(v.lang)) || vs[0] || null;
+}
+function speechify(t) {
+  return t.replace(/[`*#]/g, "").replace(/≈/g, "about ").replace(/→|->/g, " to ").replace(/=>/g, " gives ").replace(/\b([a-z]+)_([a-z_]+)\b/gi, m => m.replace(/_/g, " "))
+    .replace(/\$(\d)/g, "$1 dollars ").replace(/₹/g, "rupees ").replace(/\s+/g, " ").trim();
+}
+function sentences(text) {
+  return text.split(/(?<=[.!?:;])\s+/).flatMap(s => s.length > 230 ? s.split(/(?<=,)\s+/) : [s]).map(s => s.trim()).filter(s => /\w/.test(s));
+}
+function extractSpeech(root) {
+  const out = [];
+  (function walk(n) {
+    for (const c of n.children) {
+      if (c.matches("pre, table, .codewrap, .tbl, details.reveal, .steps, .sec-nav, button, .tag, .onthego")) continue;
+      if (/^(P|H1|H2|H3|H4|H5|SUMMARY)$/.test(c.tagName)) { out.push(c.textContent); continue; }
+      if (c.tagName === "LI") {
+        const own = [...c.childNodes].filter(x => !(x.nodeType === 1 && /^(UL|OL|P|PRE|DIV|TABLE)$/.test(x.tagName))).map(x => x.textContent).join("").trim();
+        if (own) out.push(own);
+        walk(c); continue;
+      }
+      walk(c);
+    }
+  })(root);
+  return out.map(t => t.trim()).filter(Boolean).map(t => /[.!?:]$/.test(t) ? t : t + ".").join(" ");
+}
+function play(queue) {
+  if (!TTS.ok) return;
+  TTS.q = queue.map(x => ({ title: x.title, s: sentences(speechify(x.text)) })).filter(x => x.s.length);
+  TTS.qi = 0; TTS.si = 0; TTS.on = true;
+  $("#player").hidden = false; document.body.classList.add("playing");
+  restart();
+}
+function restart() { TTS.tok++; try { speechSynthesis.cancel(); } catch {} const t = TTS.tok; setTimeout(() => { if (t === TTS.tok && TTS.on) speakCur(); }, 80); updatePlayer(); }
+function speakCur() {
+  const tok = TTS.tok, item = TTS.q[TTS.qi];
+  if (!item) { stopPlay(); return; }
+  if (TTS.si >= item.s.length) { TTS.qi++; TTS.si = 0; return speakCur(); }
+  const u = new SpeechSynthesisUtterance(item.s[TTS.si]);
+  u.rate = TTS.rate; const v = pickVoice(); if (v) { u.voice = v; u.lang = v.lang; } else u.lang = "en-IN";
+  u.onend = () => { if (tok !== TTS.tok || !TTS.on) return; TTS.si++; speakCur(); };
+  u.onerror = e => { if (tok !== TTS.tok || !TTS.on || e.error === "interrupted" || e.error === "canceled") return; TTS.si++; speakCur(); };
+  speechSynthesis.speak(u); updatePlayer();
+}
+function stopPlay() { TTS.on = false; TTS.tok++; try { speechSynthesis.cancel(); } catch {} $("#player").hidden = true; document.body.classList.remove("playing"); syncReadAlong(); }
+function updatePlayer() {
+  const item = TTS.q[TTS.qi]; if (!item) return;
+  $("#pl-title").textContent = item.title + (TTS.q.length > 1 ? ` (${TTS.qi + 1} of ${TTS.q.length})` : "");
+  $("#pl-count").textContent = `${Math.min(TTS.si + 1, item.s.length)} / ${item.s.length}`;
+  $("#pl-say").textContent = item.s[TTS.si] || "";
+  $("#pl-bar").style.width = ((TTS.si + 1) / item.s.length * 100) + "%";
+  $("#pl-rate").textContent = (TTS.rate % 1 ? String(+TTS.rate.toFixed(2)) : TTS.rate.toFixed(1)) + "x";
+  $("#pl-play").innerHTML = TTS.on ? '<svg viewBox="0 0 16 16"><path d="M4 3h3v10H4zm5 0h3v10H9z"/></svg>' : '<svg viewBox="0 0 16 16"><path d="M4 2l10 6-10 6z"/></svg>';
+  $("#pl-play").setAttribute("aria-label", TTS.on ? "Pause" : "Play");
+  syncReadAlong();
+}
+function syncReadAlong() {
+  const item = TTS.on ? TTS.q[TTS.qi] : null;
+  $$(".readalong span[data-s]").forEach(s => s.classList.toggle("now", !!item && s.closest(".readalong").dataset.t === item.title && +s.dataset.s === TTS.si));
+}
+$("#pl-play").onclick = () => { if (TTS.on) { TTS.on = false; TTS.tok++; try { speechSynthesis.cancel(); } catch {} updatePlayer(); } else { TTS.on = true; restart(); } };
+$("#pl-back").onclick = () => { TTS.si = Math.max(0, TTS.si - 1); TTS.on = true; restart(); };
+$("#pl-next").onclick = () => { TTS.si++; TTS.on = true; restart(); };
+$("#pl-rate").onclick = () => { TTS.rate = RATES[(RATES.indexOf(TTS.rate) + 1) % RATES.length] || 1; store.set("rate", TTS.rate); if (TTS.on) restart(); else updatePlayer(); };
+$("#pl-stop").onclick = stopPlay;
+window.__fdePlaySummaries = (all) => {
+  if (!TTS.ok) { alertBox("Audio is not available in this browser."); return; }
+  const list = all ? Object.keys(C.pocket).map(Number).sort((a, b) => a - b) : unlocked();
+  play(list.map(n => ({ title: `Lesson ${n}: ${C.pocket[n].title}`, text: C.pocket[n].audio })));
+};
+function alertBox(msg) { const v = $("#view"); const d = document.createElement("p"); d.className = "fb no"; d.textContent = msg; v.prepend(d); }
+function listenSettings() {
+  if (!TTS.ok) return `<p class="recall">This browser has no text-to-speech, so audio is off. Bites and drills still work.</p>`;
+  const vs = voicesEn(), cur = pickVoice();
+  return `<div class="choices"><span>Voice</span><select id="voicesel" aria-label="Voice">${vs.length ? vs.map(v => `<option value="${esc(v.name)}"${cur && v.name === cur.name ? " selected" : ""}>${esc(v.name)} (${esc(v.lang)})</option>`).join("") : "<option>Default voice</option>"}</select>
+    <span>Speed</span>${RATES.map(r => `<button type="button" data-rate="${r}" class="${r === TTS.rate ? "on" : ""}">${r}x</button>`).join("")}</div>`;
+}
+function wireListenSettings(root) {
+  const vs = $("#voicesel", root); if (vs) vs.onchange = () => store.set("voice", vs.value);
+  $$("[data-rate]", root).forEach(b => b.onclick = () => { TTS.rate = +b.dataset.rate; store.set("rate", TTS.rate); $$("[data-rate]", root).forEach(x => x.classList.toggle("on", x === b)); if (TTS.on) restart(); });
+}
+try { speechSynthesis.onvoiceschanged = () => { const s = $("#voicesel"); if (s && s.options.length < 2) { const r = s.closest(".choices").parentElement; s.closest(".choices").outerHTML = listenSettings(); wireListenSettings(r); } }; } catch {}
+
+/* ---------- pocket hub ---------- */
+function renderPocketHub() {
+  setChrome("Pocket lessons");
+  const ul = unlocked();
+  const ns = Object.keys(C.pocket).map(Number).sort((a, b) => a - b);
+  $("#view").innerHTML = `<div class="home">
+  <section class="hero"><div class="eyebrow">Pocket mode<span class="sep">/</span>no laptop needed</div>
+    <h1>Learn on the <em>go</em></h1>
+    <p>Each lesson has 4 phone-sized parts. <b>Bites</b>: one idea per card, with a frontend analogy. <b>Drills</b>: 15 quick questions where you read code, spot bugs, and order steps. <b>Listen</b>: a 3-minute audio summary. <b>Speak</b>: explain the topic out loud, then check your key points.</p>
+    <div class="cta"><a class="btn primary lg" href="#commute">Start a commute session</a>${TTS.ok ? `<button class="btn lg" type="button" id="playmine">Listen: ${rng(ul)}</button>` : ""}</div></section>
+  <section><div class="sect-h"><h2>Audio settings</h2><span>Uses your phone's built-in voices</span></div>${listenSettings()}
+    ${TTS.ok ? `<div class="choices" style="margin-top:10px"><button type="button" id="playall">Play all 16 summaries</button></div>` : ""}</section>
+  <section><div class="sect-h"><h2>Pocket lessons</h2><span>Your current lessons: ${rng(ul)}</span></div>
+  <div class="plgrid">${ns.map(n => { const pr = lp(n), pk = C.pocket[n];
+    return `<a class="plc" href="#pocket-${n}"><small><span>Lesson ${n}</span>${ul.includes(n) ? "<em>Current</em>" : ""}</small><b>${esc(pk.title)}</b>
+      <div class="mini-m"><span>Bites</span><div class="meter"><i style="width:${pr.bites / pr.nb * 100}%"></i></div><span>${pr.bites}/${pr.nb}</span></div>
+      <div class="mini-m"><span>Drills</span><div class="meter"><i style="width:${pr.mastered / pr.nd * 100}%"></i></div><span>${pr.mastered}/${pr.nd}</span></div></a>`; }).join("")}</div>
+  <p class="recall" style="margin-top:12px">A drill counts as mastered after you answer it right 2 times in a row.</p></section></div>`;
+  wireListenSettings($("#view"));
+  const a = $("#playmine"); if (a) a.onclick = () => window.__fdePlaySummaries(false);
+  const b = $("#playall"); if (b) b.onclick = () => window.__fdePlaySummaries(true);
+}
+
+/* ---------- pocket lesson ---------- */
+const PTABS = [["bites", "Bites"], ["drills", "Drills"], ["listen", "Listen"], ["speak", "Speak"]];
+function renderPocketLesson(n) {
+  const pk = C.pocket[n];
+  setChrome(`Pocket · Lesson ${n}`);
+  let tab = store.get("ptab." + n, "bites");
+  $("#view").innerHTML = `<div class="pocket"><div class="pocket-h"><div class="eyebrow">Pocket<span class="sep">/</span>Lesson ${n}<span class="sep">/</span><a href="#lesson-${n}" style="color:inherit">Full lesson</a></div><h1>${esc(pk.title)}</h1></div>
+    <div class="ptabs">${PTABS.map(([k, l]) => `<button class="step" type="button" data-pt="${k}">${l}</button>`).join("")}</div><div id="pbody"></div>
+    <nav class="pn">${C.pocket[n - 1] ? `<a href="#pocket-${n - 1}"><small>Previous</small><span>Lesson ${n - 1}: ${esc(C.pocket[n - 1].title)}</span></a>` : ""}${C.pocket[n + 1] ? `<a class="next" href="#pocket-${n + 1}"><small>Next</small><span>Lesson ${n + 1}: ${esc(C.pocket[n + 1].title)}</span></a>` : ""}</nav></div>`;
+  const go = t => {
+    tab = t; store.set("ptab." + n, t);
+    $$("[data-pt]").forEach(b => b.classList.toggle("on", b.dataset.pt === t));
+    const el = $("#pbody");
+    if (t === "bites") renderBites(n, el, 0);
+    if (t === "drills") drillRun(el, shuffleTypes(pk.drills.map((d, i) => ({ k: "d", n, i, d }))), { title: `Lesson ${n} drills`, again: () => go("drills"), after: n < 16 && C.pocket[n + 1] ? { href: `#pocket-${n + 1}`, label: `Next: Lesson ${n + 1}` } : null });
+    if (t === "listen") renderListen(n, el);
+    if (t === "speak") renderSpeak(n, el);
+  };
+  $$("[data-pt]").forEach(b => b.onclick = () => go(b.dataset.pt));
+  go(PTABS.some(x => x[0] === tab) ? tab : "bites");
+}
+function shuffleTypes(items) { // keep variety: no two of the same type back to back where possible
+  const s = shuffle(items), out = [];
+  while (s.length) { const last = out[out.length - 1]; const k = s.findIndex(x => !last || x.d.type !== last.d.type); out.push(s.splice(k < 0 ? 0 : k, 1)[0]); }
+  return out;
+}
+
+/* bites: story cards */
+function renderBites(n, el, idx) {
+  const pk = C.pocket[n], b = pk.bites[idx], last = idx === pk.bites.length - 1;
+  biteSeen[n] = Math.max(biteSeen[n] || 0, idx + 1); store.set("bites", biteSeen);
+  el.innerHTML = `<div class="pocket">
+    <div class="segs">${pk.bites.map((_, i) => `<i class="${i < idx ? "d" : i === idx ? "c" : ""}"></i>`).join("")}</div>
+    <div class="bite" id="bite" role="button" tabindex="0" aria-label="Next card">
+      <div class="bnum">Bite ${idx + 1} of ${pk.bites.length}</div>
+      <h2>${mdInline(b.t)}</h2>
+      <div class="bbody">${md(b.body)}</div>
+      ${b.code ? codeBlock(b.code, b.lang) : ""}
+      ${b.analogy ? `<div class="banal"><span class="tag">Frontend analogy</span><p>${mdInline(b.analogy)}</p></div>` : ""}
+    </div>
+    <div class="tapnote">Tap the right side or swipe left for the next card</div>
+    <div class="bnav"><button class="btn" type="button" id="bprev" ${idx ? "" : "disabled"}>Back</button><button class="btn primary" type="button" id="bnext">${last ? "Done: start the drills" : "Next"}</button></div></div>`;
+  const next = () => { if (last) { $('[data-pt="drills"]').click(); window.scrollTo(0, 0); } else renderBites(n, el, idx + 1); };
+  const prev = () => { if (idx) renderBites(n, el, idx - 1); };
+  $("#bnext").onclick = next; $("#bprev").onclick = prev;
+  const card = $("#bite");
+  card.onclick = e => { if (getSelection().toString()) return; const r = card.getBoundingClientRect(); (e.clientX - r.left) > r.width * 0.33 ? next() : prev(); };
+  card.onkeydown = e => { if (e.key === "ArrowRight" || e.key === " ") { e.preventDefault(); next(); } if (e.key === "ArrowLeft") prev(); };
+  let x0 = null, y0 = null;
+  card.addEventListener("touchstart", e => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
+  card.addEventListener("touchend", e => { if (x0 == null) return; const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0; x0 = null; if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) { e.preventDefault(); dx < 0 ? next() : prev(); } });
+}
+
+/* listen tab */
+function renderListen(n, el) {
+  const pk = C.pocket[n], ss = sentences(speechify(pk.audio)), title = `Lesson ${n}: ${pk.title}`;
+  el.innerHTML = `<div class="pocket">${TTS.ok ? `<div class="choices"><button type="button" class="on" id="lplay">Play the summary (${Math.max(1, Math.round(pk.audio.split(/\s+/).length / 150))} min)</button><button type="button" id="lfull">Play the full lesson</button></div>${listenSettings()}` : `<p class="fb no">This browser has no text-to-speech. Read the summary below.</p>`}
+    <div class="readalong" data-t="${esc(title)}">${ss.map((s, i) => `<span data-s="${i}">${esc(s)}</span>`).join(" ")}</div>
+    <p class="recall">The highlighted sentence follows the audio. The audio keeps playing when you open another page.</p></div>`;
+  if (!TTS.ok) return;
+  wireListenSettings(el);
+  $("#lplay").onclick = () => play([{ title, text: pk.audio }]);
+  $("#lfull").onclick = () => { const tmp = document.createElement("div"); tmp.innerHTML = md(P["lesson-" + n].md); play([{ title: `Full lesson ${n}: ${pk.title}`, text: extractSpeech(tmp) }]); };
+  syncReadAlong();
+}
+
+/* speak tab */
+function renderSpeak(n, el) {
+  const pk = C.pocket[n];
+  el.innerHTML = `<div class="pocket"><p class="recall">Say each answer out loud for about 60 seconds, as if to an interviewer. Speaking makes you recall the idea, which builds memory faster than rereading. Then open the key points and tick the ones you covered.</p>
+  ${pk.speak.map((s, i) => { const k = n + "-" + i, st = spoken[k] || [];
+    return `<div class="say" data-k="${k}"><div class="dmeta"><span class="kind">Speak ${i + 1} of ${pk.speak.length}</span><span class="timer" data-timer>1:00</span></div>
+      <div class="dq">${mdInline(s.prompt)}</div>
+      <div class="choices"><button type="button" data-start>Start 60-second timer</button><button type="button" data-show>Show key points</button></div>
+      <div class="pts" hidden>${s.points.map((p, j) => `<label><input type="checkbox" data-j="${j}" ${st[j] ? "checked" : ""}><span>${mdInline(p)}</span></label>`).join("")}<div class="recall" data-sc></div></div></div>`; }).join("")}</div>`;
+  $$(".say", el).forEach(box => {
+    const k = box.dataset.k, pts = $(".pts", box), sc = $("[data-sc]", box);
+    const score = () => { const c = $$("input", pts).filter(x => x.checked).length; sc.textContent = `You covered ${c} of ${$$("input", pts).length} key points.`; };
+    $("[data-show]", box).onclick = () => { pts.hidden = !pts.hidden; score(); };
+    $$("input", pts).forEach(inp => inp.onchange = () => { const st = spoken[k] || []; st[+inp.dataset.j] = inp.checked; spoken[k] = st; store.set("speak", spoken); score(); });
+    let t = null;
+    $("[data-start]", box).onclick = e => {
+      const tm = $("[data-timer]", box); let left = 60; clearInterval(t);
+      e.currentTarget.textContent = "Restart timer";
+      t = setInterval(() => { if (!box.isConnected) return clearInterval(t); left--; tm.textContent = `0:${String(Math.max(0, left)).padStart(2, "0")}`; if (left <= 0) { clearInterval(t); tm.textContent = "Time"; pts.hidden = false; score(); } }, 1000);
+    };
+  });
+}
+
+/* ---------- drill engine (used by lessons and commute) ---------- */
+function record(n, i, ok) {
+  const k = n + "-" + i, st = drillStats[k] || { s: 0, w: 0, c: 0 };
+  if (ok) st.s++; else { st.s = 0; st.w++; }
+  st.c++; st.t = Date.now(); drillStats[k] = st; saveDrills();
+}
+function blankHtml(text, isCode, lang) {
+  const parts = text.split("____");
+  const conv = s => isCode ? hl(s, lang) : mdInline(s);
+  return parts.map(conv).join('<span class="gap" aria-label="blank">&nbsp;</span>');
+}
+function drillRun(el, items, opts) {
+  const res = [];
+  let k = 0;
+  const kindName = { mcq: "Choose one", bug: "Spot the bug", order: "Put in order", blank: "Fill the blank", tf: "True or false", card: "Flashcard" };
+  function seg() { return `<div class="segs">${items.map((_, i) => `<i class="${i < k ? (res[i] ? "ok" : "no") : i === k ? "c" : ""}"></i>`).join("")}</div>`; }
+  function show() {
+    if (k >= items.length) return summary();
+    const it = items[k];
+    if (it.k === "c") return showCard(it);
+    const d = it.d;
+    let body = "";
+    const qHtml = d.type === "blank" && !d.code ? blankHtml(d.q, false) : mdInline(d.q);
+    if (d.type === "mcq" || d.type === "blank") {
+      const code = d.code ? (d.type === "blank" ? `<pre class="mini"><code>${blankHtml(d.code, true, d.lang)}</code></pre>` : codeBlock(d.code, d.lang)) : "";
+      body = code + `<div class="opts">${d.options.map((o, i) => `<button class="opt" type="button" data-o="${i}">${mdInline(o)}</button>`).join("")}</div>`;
+    } else if (d.type === "tf") {
+      body = (d.code ? codeBlock(d.code, d.lang) : "") + `<div class="tfrow"><button class="opt" type="button" data-o="1">True</button><button class="opt" type="button" data-o="0">False</button></div>`;
+    } else if (d.type === "bug") {
+      body = `<div class="lines">${d.code.split("\n").map((l, i) => `<button class="ln" type="button" data-l="${i + 1}"><span class="n">${i + 1}</span><span>${hl(l, d.lang) || " "}</span></button>`).join("")}</div>`;
+    } else if (d.type === "order") {
+      body = `<div class="olabel">Your order</div><div class="olist placed" id="placed"></div><div class="olabel">Tap the steps in order</div><div class="olist" id="pool"></div>`;
+    }
+    el.innerHTML = `<div class="pocket">${seg()}<div class="drill"><div class="dmeta"><span class="kind">${kindName[d.type]}</span><span>${opts.title || ""} · ${k + 1} of ${items.length}${it.n && opts.mixed ? ` · Lesson ${it.n}` : ""}</span></div>
+      <div class="dq">${qHtml}</div>${body}<div id="fb"></div></div></div>`;
+    const finish = (ok, extra) => {
+      res[k] = ok; record(it.n, it.i, ok);
+      $("#fb").innerHTML = `<div class="fb ${ok ? "ok" : "no"}"><b>${ok ? "Right" : "Not quite"}</b>${extra ? extra + " " : ""}${mdInline(d.why)}</div>
+        <button class="btn primary dnext" type="button" id="dnext">${k === items.length - 1 ? "See my score" : "Next question"}</button>`;
+      $("#dnext").onclick = () => { k++; show(); window.scrollTo(0, 0); };
+      $("#dnext").focus({ preventScroll: true });
+      $("#fb").scrollIntoView({ behavior: "smooth", block: "nearest" });
+    };
+    if (d.type === "mcq" || d.type === "blank" || d.type === "tf") {
+      const right = d.type === "tf" ? (d.answer ? 1 : 0) : d.answer;
+      $$(".opt", el).forEach(b => b.onclick = () => {
+        const pick = +b.dataset.o;
+        $$(".opt", el).forEach(x => { x.disabled = true; const o = +x.dataset.o; if (o === right) x.classList.add("right"); else if (o === pick) x.classList.add("wrong"); else x.classList.add("dim"); });
+        finish(pick === right);
+      });
+    } else if (d.type === "bug") {
+      $$(".ln", el).forEach(b => b.onclick = () => {
+        const pick = +b.dataset.l;
+        $$(".ln", el).forEach(x => { x.disabled = true; const l = +x.dataset.l; if (l === d.answer) x.classList.add("right"); else if (l === pick) x.classList.add("wrong"); });
+        finish(pick === d.answer, pick === d.answer ? "" : `The bug is on line ${d.answer}.`);
+      });
+    } else if (d.type === "order") {
+      const placed = [], pool = shuffle(d.items.map((t, i) => ({ t, i })));
+      if (pool.every((x, j) => x.i === j) && pool.length > 1) pool.reverse();
+      const draw = () => {
+        $("#placed").innerHTML = placed.map((x, j) => `<button class="oitem" type="button" data-p="${j}">${mdInline(x.t)}</button>`).join("") + (pool.length ? `<div class="oslot">Step ${placed.length + 1}</div>` : "");
+        $("#pool").innerHTML = pool.map((x, j) => `<button class="oitem" type="button" data-q="${j}">${mdInline(x.t)}</button>`).join("");
+        $$("[data-q]", el).forEach(b => b.onclick = () => { placed.push(pool.splice(+b.dataset.q, 1)[0]); draw(); if (!pool.length) check(); });
+        $$("[data-p]", el).forEach(b => b.onclick = () => { pool.push(...placed.splice(+b.dataset.p)); draw(); });
+      };
+      const check = () => {
+        const ok = placed.every((x, j) => x.i === j);
+        $$("#placed .oitem", el).forEach((b, j) => { b.disabled = true; b.classList.add(placed[j].i === j ? "right" : "wrong"); });
+        $("#pool").previousElementSibling.hidden = true;
+        finish(ok, ok ? "" : "Correct order: " + d.items.map((t, j) => `${j + 1}. ${t}`).join(" · ") + ".");
+      };
+      draw();
+    }
+  }
+  function showCard(it) {
+    const c = it.c;
+    el.innerHTML = `<div class="pocket">${seg()}<div class="drill"><div class="dmeta"><span class="kind">Flashcard</span><span>${esc(c.topic)} · ${k + 1} of ${items.length}</span></div>
+      <div class="dq">${mdInline(c.q)}</div><div id="ans" hidden class="bbody">${md(c.a)}</div>
+      <button class="btn primary dnext" type="button" id="reveal">Show answer</button>
+      <div class="tfrow" id="rate" hidden><button class="opt" type="button" data-r="0">I missed it</button><button class="opt" type="button" data-r="1">I knew it</button></div></div></div>`;
+    $("#reveal").onclick = () => { $("#ans").hidden = false; $("#reveal").hidden = true; $("#rate").hidden = false; };
+    $$("[data-r]", el).forEach(b => b.onclick = () => {
+      const ok = b.dataset.r === "1", cur = boxes[c.n] || 0;
+      boxes[c.n] = ok ? cur + 1 : 1; store.set("cards", boxes);
+      res[k] = ok; k++; show(); window.scrollTo(0, 0);
+    });
+  }
+  function summary() {
+    const right = res.filter(Boolean).length, missed = items.filter((_, i) => !res[i]);
+    el.innerHTML = `<div class="pocket">${seg()}<div class="sumcard"><div class="eyebrow" style="justify-content:center">${esc(opts.title || "Drills")}</div>
+      <div class="big">${right} / ${items.length}</div><div>${right === items.length ? "All right. Come back tomorrow to keep it fresh." : `You missed ${missed.length}. They come back first in your next commute session.`}</div>
+      <div class="row">${missed.length ? `<button class="btn primary" type="button" id="retry">Retry the ${missed.length} I missed</button>` : ""}<button class="btn" type="button" id="again">New round</button>${opts.after ? `<a class="btn" href="${opts.after.href}">${esc(opts.after.label)}</a>` : ""}</div></div></div>`;
+    const r = $("#retry"); if (r) r.onclick = () => drillRun(el, shuffle(missed), opts);
+    $("#again").onclick = () => opts.again ? opts.again() : null;
+  }
+  show();
+}
+
+/* ---------- commute session ---------- */
+function renderCommute() {
+  setChrome("Commute session");
+  const size = store.get("csize", 10), scope = store.get("cscope", "mine");
+  const ul = unlocked(), pool = scope === "all" ? Object.keys(C.pocket).map(Number) : ul;
+  const all = [];
+  pool.forEach(n => C.pocket[n].drills.forEach((d, i) => all.push({ k: "d", n, i, d })));
+  const prio = it => { const st = drillStats[it.n + "-" + it.i]; if (!st) return 1; if (st.s === 0) return 0; return 1 + st.s; };
+  const drills = shuffle(all).sort((a, b) => prio(a) - prio(b));
+  const nCards = Math.round(size * 0.3), nDrills = size - nCards;
+  const cards = shuffle(C.cards).sort((a, b) => (boxes[a.n] || 0) - (boxes[b.n] || 0)).slice(0, nCards).map(c => ({ k: "c", c }));
+  const picked = shuffle(drills.slice(0, nDrills));
+  const items = []; let ci = 0;
+  picked.forEach((x, i) => { items.push(x); if ((i + 1) % 3 === 0 && ci < cards.length) items.push(cards[ci++]); });
+  while (ci < cards.length) items.push(cards[ci++]);
+  const mastered = all.filter(it => ((drillStats[it.n + "-" + it.i] || {}).s || 0) >= 2).length;
+  $("#view").innerHTML = `<div class="pocket"><div class="pocket-h"><div class="eyebrow">Pocket mode<span class="sep">/</span>${scope === "all" ? "All lessons" : rng(ul)}</div><h1>Commute session</h1></div>
+    <div class="choices"><span>Length</span>${[10, 20].map(s => `<button type="button" data-size="${s}" class="${s === size ? "on" : ""}">${s} items</button>`).join("")}
+      <span>From</span><button type="button" data-scope="mine" class="${scope === "mine" ? "on" : ""}">My lessons (${rng(ul)})</button><button type="button" data-scope="all" class="${scope === "all" ? "on" : ""}">All 16</button></div>
+    <p class="recall">Drills you missed come first, then new ones, then ones you know. Mastered so far: ${mastered} of ${all.length} drills.</p>
+    <div id="cbody"></div></div>`;
+  $$("[data-size]").forEach(b => b.onclick = () => { store.set("csize", +b.dataset.size); renderCommute(); });
+  $$("[data-scope]").forEach(b => b.onclick = () => { store.set("cscope", b.dataset.scope); renderCommute(); });
+  drillRun($("#cbody"), items, { title: "Commute", mixed: true, again: () => { renderCommute(); window.scrollTo(0, 0); } });
+}
+
+/* ---------- boot ---------- */
+fetch("course.json").then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(data => {
+  C = data;
+  C.pages.forEach(p => P[p.id] = p);
+  ORDER = ["about"];
+  C.nav.forEach(n => n.groups.forEach(g => g.ids.forEach(i => { ORDER.push(i); })));
+  ["01-role-and-gaps.md", "02-six-week-plan.md", "03-study-notes.md", "04-portfolio-projects.md", "05-interview-prep.md", "06-job-search-kit.md", "07-revision.md"].forEach((f, i) => FILEMAP[f] = firstOf("p" + (i + 1)));
+  FILEMAP["README.md"] = "about";
+  buildTree();
+  route();
+}).catch(err => {
+  $("#view").innerHTML = `<div class="page"><h1 class="ptitle">The course data did not load</h1><p>The page could not read <code>course.json</code> (${esc(err.message)}). Reload the page. If it still fails, open the page from its published link, not from a local file.</p></div>`;
+});
+})();
+</script>
